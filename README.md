@@ -1,16 +1,17 @@
-# JBY Liquid Glass (Desktop Control Center · `v3.2.1`)
+# JBY Liquid Glass (Desktop Control Center · `v3.2.2`)
 
 Dual-app **iOS 26 / S26 Clear Liquid Glass & HarmonyOS 7 Fluid Physics** desktop application for **OpenAI Codex Desktop** (`127.0.0.1:9335`) and **Antigravity Desktop** (`127.0.0.1:9235`), powered by one unified system tray daemon, one shared theme & optical preset library, and zero-console direct-click native app launchers.
 
-> 双端一体化液态玻璃桌面皮肤应用（`v3.2.1`）：同时支持 **OpenAI Codex** 与 **Antigravity**，共享主题库与光学预设，支持商店主题包导入一键自动液态玻璃化、单端/双端独立切换与推送，以及零终端窗口（`conhost.exe --headless`）直接点击拉起与无闪烁 Studio 调校。
+> 双端一体化液态玻璃桌面皮肤应用（`v3.2.2`）：同时支持 **OpenAI Codex** 与 **Antigravity**，共享主题库与光学预设，支持商店主题包导入一键自动液态玻璃化、单端/双端独立切换与推送、真正零终端弹窗（`CreateNoWindow = true`）静默后台守护、ChatGPT 最大化启动与无闪烁 Studio 调校。
 
 ---
 
 ## Key Capabilities · 核心能力
 
-1. **Dual-App Optical Parity & Isolation（双端等比光学与独立切肤 · `v3.2.1` ChatGPT/Codex 液态玻璃重构）**
+1. **Dual-App Optical Parity & Isolation（双端等比光学与独立切肤 · `v3.2.2` ChatGPT/Codex 液态玻璃与守护稳定性精修）**
    - Shared library in `%LOCALAPPDATA%\JBYLiquidGlass\{themes,thumb-cache,images}\` while Codex (`active-theme\`, `dream-skin-plugin.json`) and Antigravity (`antigravity\`) retain completely independent active themes and per-zone tuning.
-   - **ChatGPT / Codex Desktop v3.5 Refraction Parity**：彻底破除 `<main data-app-shell-main-surface>` 的 `clip-path: border-box` Chromium Backdrop Root 截断，移除人造雾白 `backing` 并对齐 Antigravity 纯水镜光学；覆盖所有用户消息气泡、全部浮层菜单（`+`、模型/思考强度、模式切换、账户菜单、原生 `[popover]`）、设置窗（精准单选高亮与无白底通透晶格）、三态原生输入框（Chat / GPT Work 双段 / Codex）以及基于 `CSS.registerProperty` + HSL 自动适配全部皮肤的绕框工作流光。
+   - **ChatGPT / Codex Desktop v3.6 Optical Polish**：清除主区原生 `[data-app-shell-surface-backing]` 幽灵圆角边框；重构单环 `::after` 丝滑晶透彗星流光（彻底移除诡异小白条与三环叠加）；薄壁单调折射公式 + 亮色 4 段立体光晕与深冰接触线 + SVG 并集无内缝 GPT Work 悬浮阴影 + Codex 顶部嵌入玻璃底座；设置窗口对齐 Antigravity 发光纯白外框与柔和泛光并修复行内文字贴边与搜索双框。
+   - **Zero-Popup Headless Guard & Maximized Launch（零终端弹窗守护与默认最大化启动）**：全面改用 `.NET ProcessStartInfo`（`UseShellExecute = $false; CreateNoWindow = $true`）取代裸 `Start-Process -WindowStyle Hidden`，彻底杜绝 Windows 11 Windows Terminal 凭空弹窗；修复后台常驻无窗体 `ChatGPT.exe` 触发的自重启死循环（可见窗口前置门禁 + 实时 watcher 检测 + 20 秒会话保护 + 失败指数退避 + 静默回滚）；修复 Win32 `SW_RESTORE(9)` 误缩窗口缺陷并补齐最大化启动链路；统一残余旧称为 **`JBY Liquid Glass`**。
    - Antigravity overlay composer architecture (`[data-testid="autoscroll-viewport"]` flowing underneath `.surface-composer-card` with live SVG Snell refraction), 24px Crystal Island sidebar (`data-dream-lg-gpu="1"`), WebGL2 backdrop tiles, and HarmonyOS 7 spring motion.
 
 2. **Store Theme ZIP Auto-Conversion & Dual Push（商店包自动转液态玻璃与双端推送）**
@@ -37,7 +38,7 @@ Dual-app **iOS 26 / S26 Clear Liquid Glass & HarmonyOS 7 Fluid Physics** desktop
 - `scripts\import-theme-zip.ps1` — Theme ZIP extractor, auto-Liquid-Glass converter, thumbnailer & pusher
 - `scripts\{launch-antigravity-with-jby.ps1,launch-codex-with-jby.ps1}` — Direct-click app launchers
 - `installer\{setup-bootstrap.ps1,jby-liquid-glass.iss,install.cmd}` — Windows bootstrap & Inno Setup packaging
-- `references\pitfalls-and-rules.md` — Historical production guardrails (Rules 1–11) & full `v3.2.1` ChatGPT/Codex Liquid Glass failure postmortem (Rules 12–19)
+- `references\pitfalls-and-rules.md` — Historical production guardrails (Rules 1–11), `v3.2.1` ChatGPT/Codex Liquid Glass postmortem (Rules 12–19), and `v3.2.2` optical/daemon/window rules (Rules 20–27)
 
 ---
 

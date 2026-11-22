@@ -3,6 +3,7 @@ param(
   [int]$Port = 9335,
   [switch]$RestartExisting,
   [switch]$PromptRestart,
+  [switch]$Quiet,
   [string]$ProfilePath,
   [switch]$ForegroundInjector,
   [ValidateRange(0, 300000)][int]$OperationLockTimeoutMilliseconds = 0,
@@ -206,7 +207,7 @@ try {
   }
   $debugReady = $null -ne $cdpIdentity
   $hiddenSessionIdentity = $null
-  if ($PromptRestart -and -not $RestartExisting -and $debugReady) {
+  if ($PromptRestart -and -not $Quiet -and -not $RestartExisting -and $debugReady) {
     $visibility = Invoke-DreamSkinNative -FilePath $node.Path -ArgumentList @(
       $Injector, '--verify', '--port', "$Port", '--browser-id', $cdpIdentity.BrowserId,
       '--theme-dir', $themePaths.Active, '--timeout-ms', '5000') -SeparateStderr
@@ -230,7 +231,7 @@ try {
   $closedExistingCodex = $false
   if (-not $debugReady -and $codexProcesses.Count -gt 0) {
     $restartAuthorized = [bool]$RestartExisting
-    if (-not $restartAuthorized -and $PromptRestart) {
+    if (-not $restartAuthorized -and $PromptRestart -and -not $Quiet) {
       $restartAuthorized = Confirm-DreamSkinRestart -Message `
         (Get-DreamSkinText -Key 'RestartPrompt' -Language $language)
       if (-not $restartAuthorized) {
@@ -323,7 +324,7 @@ try {
         if ($PortExplicit) { throw "Port $Port is already occupied by an unverified listener. Choose another port." }
         $Port = Select-DreamSkinPort -PreferredPort $Port
       }
-      $arguments = @('--remote-debugging-address=127.0.0.1', "--remote-debugging-port=$Port")
+      $arguments = @('--remote-debugging-address=127.0.0.1', "--remote-debugging-port=$Port", '--start-maximized')
       if ($ProfilePathExplicit) {
         New-Item -ItemType Directory -Force -Path $ProfilePath | Out-Null
       }
@@ -358,6 +359,9 @@ try {
       }
       Start-Sleep -Milliseconds 400
       $cdpIdentity = Get-DreamSkinVerifiedCdpIdentity -Port $Port -Codex $codex
+    }
+    if ($launchedWithCdp) {
+      try { [void](Wait-DreamSkinCodexWindowMaximized -Codex $codex -TimeoutMilliseconds 4500) } catch {}
     }
   } catch {
     $launchError = $_
@@ -545,8 +549,7 @@ try {
       '--browser-id', $cdpIdentity.BrowserId, '--theme-dir',
       (ConvertTo-DreamSkinProcessArgument -Value $themePaths.Active), '--pause-file',
       (ConvertTo-DreamSkinProcessArgument -Value $themePaths.PauseFile))
-    $daemon = Start-Process -FilePath $node.Path -ArgumentList $injectorArgs -WindowStyle Hidden -PassThru `
-      -RedirectStandardOutput $StdoutPath -RedirectStandardError $StderrPath
+    $daemon = Start-DreamSkinHeadlessProcess -FilePath $node.Path -ArgumentList $injectorArgs -PassThru
     Start-Sleep -Milliseconds 500
     if ($daemon.HasExited) { throw "The injector exited during startup. See $StderrPath" }
 
@@ -601,7 +604,7 @@ try {
       }
       if (-not $forceInjectedAfterVerifyFailure) {
         $forceInjectedAfterVerifyFailure = $true
-        try { [void](Invoke-DreamSkinCodexWindowActivation -Codex $codex) } catch {}
+        try { [void](Invoke-DreamSkinCodexWindowActivation -Codex $codex -Maximize:$launchedWithCdp) } catch {}
         $once = Invoke-DreamSkinNative -FilePath $node.Path -ArgumentList @(
           $Injector, '--once', '--port', "$Port",
           '--browser-id', $cdpIdentity.BrowserId, '--theme-dir', $themePaths.Active,
@@ -615,8 +618,11 @@ try {
         if ($once.ExitCode -eq 0) { break }
       }
       if ($daemon.HasExited) { throw "The injector exited during startup. See $StderrPath" }
-      if ((Get-Date) -ge $verifyDeadline) { throw "Dream Skin verification failed. See $VerifyPath" }
+      if ((Get-Date) -ge $verifyDeadline) { throw "JBY Liquid Glass verification failed. See $VerifyPath" }
       Start-Sleep -Seconds 3
+    }
+    if ($launchedWithCdp) {
+      try { [void](Invoke-DreamSkinCodexWindowActivation -Codex $codex -Maximize) } catch {}
     }
     if ($null -ne $appearanceTransaction) {
       Complete-DreamSkinAppearanceTransaction `
@@ -658,6 +664,8 @@ try {
     }
     if ($injectorStopped) { Remove-Item -LiteralPath $StatePath -Force -ErrorAction SilentlyContinue }
     if ($launchedWithCdp -and -not $skinLooksRendered) {
+      $hadVisibleWindowBeforeRollback = @(Get-Process -Name 'ChatGPT' -ErrorAction SilentlyContinue |
+        Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count -gt 0
       $rendererRollbackClosed = $false
       try {
         Stop-DreamSkinCodex -Codex $codex -AllowForce
@@ -668,8 +676,10 @@ try {
       if ($rendererRollbackClosed) {
         $appearanceRecovery = Invoke-DreamSkinStartupAppearanceRecovery `
           -Transaction $appearanceTransaction -ConfigPath $ConfigPath -BackupPath $BackupPath
-        try { $null = Start-DreamSkinCodex -Codex $codex } catch {
-          Write-Warning 'Startup rollback could not reopen Codex automatically.'
+        if (-not $Quiet -or $hadVisibleWindowBeforeRollback) {
+          try { $null = Start-DreamSkinCodex -Codex $codex } catch {
+            Write-Warning 'Startup rollback could not reopen Codex automatically.'
+          }
         }
       } else {
         if ($null -ne $appearanceTransaction) { $appearanceRecovery = 'blocked' }

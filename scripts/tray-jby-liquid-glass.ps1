@@ -109,15 +109,13 @@ try {
 
   function Start-DreamSkinPowerShell {
     param([Parameter(Mandatory = $true)][string]$Script, [string[]]$Arguments = @())
-    $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
     $scriptToken = ConvertTo-DreamSkinProcessArgument -Value $Script
-    $argumentLine = '--headless ' + (ConvertTo-DreamSkinProcessArgument -Value $powershell) +
-      ' -NoProfile -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ' + $scriptToken
+    $argumentLine = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ' + $scriptToken
     if ($Arguments.Count -gt 0) { $argumentLine += ' ' + ($Arguments -join ' ') }
     $previousLanguage = $env:DREAMSKIN_LANG
     try {
       $env:DREAMSKIN_LANG = Resolve-DreamSkinLanguage -StateRoot $StateRoot
-      Start-Process -FilePath $conhost -ArgumentList $argumentLine -WindowStyle Hidden | Out-Null
+      Start-DreamSkinHeadlessProcess -FilePath $powershell -ArgumentLine $argumentLine | Out-Null
     } finally {
       $env:DREAMSKIN_LANG = $previousLanguage
     }
@@ -157,6 +155,17 @@ try {
       $script:trayApplyPending = $false
       $script:guardLastPidList = ''
     }
+    if ($success) {
+      $script:guardConsecutiveFailures = 0
+    } elseif ($isQuiet) {
+      $script:guardConsecutiveFailures = [Math]::Min($script:guardConsecutiveFailures + 1, 5)
+      $backoffSeconds = switch ($script:guardConsecutiveFailures) {
+        1 { 60 }
+        2 { 180 }
+        default { 600 }
+      }
+      $script:guardCooldownUntil = (Get-Date).AddSeconds($backoffSeconds)
+    }
     Set-DreamSkinTrayApplyStatus -Message $message -Success $success
     if (-not $isQuiet -or $success) {
       $icon = if ($success) { [System.Windows.Forms.ToolTipIcon]::Info } else { [System.Windows.Forms.ToolTipIcon]::Warning }
@@ -184,10 +193,11 @@ try {
       $token = [guid]::NewGuid().ToString('N')
       $resultPath = Get-DreamSkinStartResultPath -StateRoot $StateRoot -Token $token
       if (Test-Path -LiteralPath $resultPath) { throw 'Theme application result token already exists.' }
-      $restartFlag = if ($RestartExisting) { ' -RestartExisting' } else { ' -PromptRestart' }
+      $restartFlag = if ($RestartExisting) { ' -RestartExisting' } elseif ($Quiet) { '' } else { ' -PromptRestart' }
+      $quietFlag = if ($Quiet) { ' -Quiet' } else { '' }
       $arguments = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ' +
         (ConvertTo-DreamSkinProcessArgument -Value $startScript) + ' -Port ' + $Port +
-        $restartFlag + ' -ResultToken ' + $token
+        $restartFlag + $quietFlag + ' -ResultToken ' + $token
       if ($ThemeDirectory) {
         $arguments += ' -SavedThemeDirectory ' + (ConvertTo-DreamSkinProcessArgument -Value $ThemeDirectory)
       }
@@ -208,7 +218,7 @@ try {
       $previousLanguage = $env:DREAMSKIN_LANG
       try {
         $env:DREAMSKIN_LANG = Resolve-DreamSkinLanguage -StateRoot $StateRoot
-        $process = Start-Process -FilePath $powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+        $process = Start-DreamSkinHeadlessProcess -FilePath $powershell -ArgumentLine $arguments -PassThru
       } finally {
         $env:DREAMSKIN_LANG = $previousLanguage
       }
@@ -493,7 +503,7 @@ try {
           if ($op.Process.HasExited) { Complete-AgyTrayApply }
         } catch {}
       })
-      $process = Start-Process -FilePath $powershell -ArgumentList $arguments -WindowStyle Hidden -PassThru
+      $process = Start-DreamSkinHeadlessProcess -FilePath $powershell -ArgumentLine $arguments -PassThru
       $script:agyApplyOperation = [pscustomobject]@{ Process = $process; Timer = $timer; Token = $token; ThemeName = $ThemeName; Quiet = [bool]$Quiet }
       $timer.Start()
     } catch {
@@ -529,7 +539,7 @@ try {
         $p = Get-AgyPort
         $node = Get-AgyNode
         if ($node -and (Test-AgyCdpUp -AgyPort $p)) {
-          Start-Process -FilePath $node -ArgumentList @((ConvertTo-DreamSkinProcessArgument -Value $agyInjector), '--remove', '--port', "$p") -WindowStyle Hidden | Out-Null
+          Start-DreamSkinHeadlessProcess -FilePath $node -ArgumentList @((ConvertTo-DreamSkinProcessArgument -Value $agyInjector), '--remove', '--port', "$p") | Out-Null
         }
         $notify.ShowBalloonTip(2600, 'JBY Liquid Glass · Antigravity', (Get-DreamSkinTrayText -Key 'AgyPausedMsg'), [System.Windows.Forms.ToolTipIcon]::Info)
       }
@@ -703,7 +713,7 @@ try {
     $null = Add-DreamSkinTrayItem -Items $menu.Items -Text (Get-DreamSkinTrayText -Key 'ImportZip') -Action {
       $dialog = [System.Windows.Forms.OpenFileDialog]::new()
       $dialog.Title = Get-DreamSkinTrayText -Key 'ImportTitle'
-      $dialog.Filter = 'Dream Skin theme ZIP|*.zip'
+      $dialog.Filter = 'JBY Liquid Glass theme ZIP|*.zip'
       $dialog.Multiselect = $false
       try {
         if ($dialog.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
@@ -853,6 +863,9 @@ try {
   $script:guardPendingNakedSince = $null
   $script:guardLastPidList = ''
   $script:guardVerifiedInjectorPid = 0
+  $script:guardConsecutiveFailures = 0
+  $script:guardHadVisibleWindow = @(Get-Process -Name 'ChatGPT' -ErrorAction SilentlyContinue |
+    Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero }).Count -gt 0
   $script:trayExiting = $false
 
   function Get-DreamSkinGuardConfig {
@@ -910,14 +923,27 @@ try {
   function Test-DreamSkinRecordedInjectorRunning {
     try {
       $st = Read-DreamSkinState -Path $paths.State
-      if ($null -eq $st -or -not $st.injectorPid) { return $false }
-      $proc = Get-Process -Id ([int]$st.injectorPid) -ErrorAction SilentlyContinue
-      if ($null -eq $proc -or $proc.HasExited) { return $false }
-      $script:guardVerifiedInjectorPid = [int]$st.injectorPid
-      return $true
-    } catch {
-      return $false
-    }
+      if ($null -ne $st -and $st.injectorPid) {
+        $proc = Get-Process -Id ([int]$st.injectorPid) -ErrorAction SilentlyContinue
+        if ($null -ne $proc -and -not $proc.HasExited) {
+          $script:guardVerifiedInjectorPid = [int]$st.injectorPid
+          return $true
+        }
+      }
+    } catch {}
+    # Fallback: detect an already-running watcher for this port even if state.json is missing or stale
+    try {
+      $liveWatchers = @(Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue | Where-Object {
+        $cmd = "$($_.CommandLine)"
+        $cmd -match 'injector\.mjs' -and $cmd -notmatch 'antigravity-injector\.mjs' -and
+        $cmd -match '--watch' -and $cmd -match "(?:^|\s)--port\s+$Port(?:\s|$)"
+      })
+      if ($liveWatchers.Count -gt 0) {
+        $script:guardVerifiedInjectorPid = [int]$liveWatchers[0].ProcessId
+        return $true
+      }
+    } catch {}
+    return $false
   }
 
   function Invoke-DreamSkinAutoGuardTick {
@@ -942,6 +968,8 @@ try {
       $script:guardPendingNakedSince = $null
       $script:guardLastPidList = ''
       $script:guardVerifiedInjectorPid = 0
+      $script:guardConsecutiveFailures = 0
+      $script:guardHadVisibleWindow = $false
       if ($IsBootCheck -and $cfg.autoLaunchCodexOnBoot -and (Test-DreamSkinOperationLockFree)) {
         $script:guardCooldownUntil = (Get-Date).AddSeconds(22)
         Start-DreamSkinVerifiedTrayApply -RestartExisting -Quiet
@@ -949,6 +977,28 @@ try {
       return
     }
     if (-not $cfg.autoGuardEnabled) { return }
+
+    # CRITICAL: Check for a visible window BEFORE touching CDP or injector!
+    # Closing the last ChatGPT/Codex window leaves ChatGPT.exe resident in background (MainWindowHandle == 0).
+    # We must NEVER attach, prompt, spawn terminals, or restart ChatGPT when the user does not have it open.
+    $visibleProcs = @($fastProcs | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
+    if ($visibleProcs.Count -eq 0) {
+      $script:guardPendingNakedSince = $null
+      $script:guardHadVisibleWindow = $false
+      return
+    }
+
+    # Edge-triggered maximize: when ChatGPT transitions from closed/hidden -> newly opened visible window,
+    # maximize it once (works for Taskbar wake-from-background as well as fresh launches, without fighting manual resize).
+    if (-not $script:guardHadVisibleWindow) {
+      $script:guardHadVisibleWindow = $true
+      try {
+        $codexForMax = Get-DreamSkinCodexInstall
+        if ($null -ne $codexForMax) {
+          [void](Invoke-DreamSkinCodexWindowActivation -Codex $codexForMax -Maximize)
+        }
+      } catch {}
+    }
 
     $pidSig = (($fastProcs | Select-Object -ExpandProperty Id | Sort-Object) -join ',') + "|$($script:guardVerifiedInjectorPid)"
     if ($pidSig -ceq $script:guardLastPidList -and $script:guardVerifiedInjectorPid -gt 0) {
@@ -992,19 +1042,28 @@ try {
         return
       }
       if (Test-DreamSkinOperationLockFree) {
-        $script:guardCooldownUntil = (Get-Date).AddSeconds(18)
+        $script:guardCooldownUntil = (Get-Date).AddSeconds(22)
         Start-DreamSkinVerifiedTrayApply -Quiet
       }
       return
     }
 
-    # Naked root ChatGPT.exe detected without verified CDP!
-    # Never restart background/headless or closing ChatGPT processes that have no visible window.
-    $visibleProcs = @($fastProcs | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
-    if ($visibleProcs.Count -eq 0) {
-      $script:guardPendingNakedSince = $null
-      return
+    # Safety guard: NEVER auto-restart an already long-running ChatGPT session (> 20s old).
+    # Only freshly opened naked ChatGPT launches are transparently upgraded to a CDP session.
+    $now = Get-Date
+    foreach ($rp in $rootProcs) {
+      try {
+        $created = if ($rp.CreationDate -is [datetime]) { $rp.CreationDate } else { [System.Management.ManagementDateTimeConverter]::ToDateTime("$($rp.CreationDate)") }
+        if (($now - $created).TotalSeconds -gt 20) {
+          $script:guardPendingNakedSince = $null
+          $script:guardLastPidList = $pidSig
+          return
+        }
+      } catch {
+        return
+      }
     }
+
     # Wait ~1.4s non-blocking so Store/UWP broker finishes initializing before relaunching cleanly.
     if ($null -eq $script:guardPendingNakedSince) {
       $script:guardPendingNakedSince = Get-Date
@@ -1013,7 +1072,7 @@ try {
     if (((Get-Date) - $script:guardPendingNakedSince).TotalMilliseconds -lt 1350) { return }
     $script:guardPendingNakedSince = $null
     if (Test-DreamSkinOperationLockFree) {
-      $script:guardCooldownUntil = (Get-Date).AddSeconds(22)
+      $script:guardCooldownUntil = (Get-Date).AddSeconds(26)
       Start-DreamSkinVerifiedTrayApply -RestartExisting -Quiet
     }
   }
@@ -1147,12 +1206,10 @@ try {
     $previousLanguage = $env:DREAMSKIN_LANG
     try {
       $env:DREAMSKIN_LANG = Resolve-DreamSkinLanguage -StateRoot $StateRoot
-      $conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
       $psExe = (Get-Command powershell.exe -ErrorAction Stop).Source
-      $argLine = '--headless ' + (ConvertTo-DreamSkinProcessArgument -Value $psExe) +
-        ' -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ' +
+      $argLine = '-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ' +
         (ConvertTo-DreamSkinProcessArgument -Value $launcher)
-      Start-Process -FilePath $conhost -ArgumentList $argLine -WorkingDirectory $SkillRoot -WindowStyle Hidden | Out-Null
+      Start-DreamSkinHeadlessProcess -FilePath $psExe -ArgumentLine $argLine -WorkingDirectory $SkillRoot | Out-Null
     } finally {
       $env:DREAMSKIN_LANG = $previousLanguage
     }

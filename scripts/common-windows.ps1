@@ -1030,7 +1030,7 @@ function Start-DreamSkinCodexDirect {
   Assert-DreamSkinCodexDirectLaunchTarget -Codex $Codex
   $argumentLine = ConvertTo-DreamSkinArgumentLine -Arguments $Arguments
   $process = Start-Process -FilePath "$($Codex.Executable)" -ArgumentList $argumentLine `
-    -PassThru -ErrorAction Stop
+    -WindowStyle Maximized -PassThru -ErrorAction Stop
   try {
     if ($process.Id -le 0) { throw 'Windows did not return a Codex process ID after direct launch.' }
     return $process.Id
@@ -1549,6 +1549,38 @@ function Stop-DreamSkinCodex {
   }
 }
 
+function Start-DreamSkinHeadlessProcess {
+  param(
+    [Parameter(Mandatory = $true)][string]$FilePath,
+    [AllowEmptyString()][string]$ArgumentLine = '',
+    [AllowEmptyCollection()][string[]]$ArgumentList = @(),
+    [string]$WorkingDirectory = '',
+    [switch]$PassThru
+  )
+  $psi = [System.Diagnostics.ProcessStartInfo]::new()
+  $psi.FileName = $FilePath
+  if ($ArgumentLine) {
+    $psi.Arguments = $ArgumentLine
+  } elseif ($ArgumentList.Count -gt 0) {
+    $psi.Arguments = ($ArgumentList -join ' ')
+  }
+  if ($WorkingDirectory) {
+    $psi.WorkingDirectory = $WorkingDirectory
+  }
+  $psi.UseShellExecute = $false
+  $psi.CreateNoWindow = $true
+  $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+  $process = [System.Diagnostics.Process]::Start($psi)
+  if ($null -eq $process) {
+    throw "Could not start headless process: $FilePath"
+  }
+  if ($PassThru) {
+    return $process
+  }
+  $process.Dispose()
+  return $null
+}
+
 function Confirm-DreamSkinRestart {
   param([string]$Message)
   $shell = New-Object -ComObject WScript.Shell
@@ -1556,17 +1588,22 @@ function Confirm-DreamSkinRestart {
 }
 
 function Invoke-DreamSkinCodexWindowActivation {
-  param([Parameter(Mandatory = $true)][object]$Codex)
+  param(
+    [Parameter(Mandatory = $true)][object]$Codex,
+    [switch]$Maximize
+  )
   $processes = @(Get-DreamSkinCodexProcesses -Codex $Codex)
   if ($processes.Count -eq 0) { return $false }
-  if (-not ('DreamSkinWin32Focus' -as [type])) {
+  if (-not ('DreamSkinWin32Window' -as [type])) {
     try {
       Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class DreamSkinWin32Focus {
+public static class DreamSkinWin32Window {
   [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
 }
 '@ -ErrorAction SilentlyContinue
     } catch {}
@@ -1576,9 +1613,22 @@ public static class DreamSkinWin32Focus {
     try {
       $procObj = Get-Process -Id ([int]$process.ProcessId) -ErrorAction SilentlyContinue
       if ($null -ne $procObj -and $procObj.MainWindowHandle -ne [IntPtr]::Zero) {
-        if ('DreamSkinWin32Focus' -as [type]) {
-          [void][DreamSkinWin32Focus]::ShowWindowAsync($procObj.MainWindowHandle, 9)
-          if ([DreamSkinWin32Focus]::SetForegroundWindow($procObj.MainWindowHandle)) { $activated = $true }
+        if ('DreamSkinWin32Window' -as [type]) {
+          $hWnd = $procObj.MainWindowHandle
+          $isMin = [DreamSkinWin32Window]::IsIconic($hWnd)
+          $isMax = [DreamSkinWin32Window]::IsZoomed($hWnd)
+          if ($isMin) {
+            # Restore minimized window without shrinking a maximized one
+            $cmd = if ($Maximize) { 3 } else { 9 }
+            [void][DreamSkinWin32Window]::ShowWindowAsync($hWnd, $cmd)
+          } elseif ($Maximize -and -not $isMax) {
+            # SW_SHOWMAXIMIZED = 3
+            [void][DreamSkinWin32Window]::ShowWindowAsync($hWnd, 3)
+          } else {
+            # SW_SHOW = 5 (preserves maximized state; never un-maximizes with SW_RESTORE)
+            [void][DreamSkinWin32Window]::ShowWindowAsync($hWnd, 5)
+          }
+          if ([DreamSkinWin32Window]::SetForegroundWindow($hWnd)) { $activated = $true }
         }
       }
     } catch {}
@@ -1589,6 +1639,33 @@ public static class DreamSkinWin32Focus {
     try {
       if ($shell.AppActivate([int]$process.ProcessId)) { return $true }
     } catch {}
+  }
+  return $false
+}
+
+function Wait-DreamSkinCodexWindowMaximized {
+  param(
+    [Parameter(Mandatory = $true)][object]$Codex,
+    [int]$TimeoutMilliseconds = 5000
+  )
+  $deadline = (Get-Date).AddMilliseconds($TimeoutMilliseconds)
+  while ((Get-Date) -lt $deadline) {
+    $processes = @(Get-DreamSkinCodexProcesses -Codex $Codex)
+    $hasVisible = $false
+    foreach ($process in $processes) {
+      try {
+        $procObj = Get-Process -Id ([int]$process.ProcessId) -ErrorAction SilentlyContinue
+        if ($null -ne $procObj -and $procObj.MainWindowHandle -ne [IntPtr]::Zero) {
+          $hasVisible = $true
+          break
+        }
+      } catch {}
+    }
+    if ($hasVisible) {
+      [void](Invoke-DreamSkinCodexWindowActivation -Codex $Codex -Maximize)
+      return $true
+    }
+    Start-Sleep -Milliseconds 180
   }
   return $false
 }

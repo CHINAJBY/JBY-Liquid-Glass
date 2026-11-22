@@ -26,29 +26,36 @@ try {
 } catch {} finally {
   if ($null -ne $trayMutex) { $trayMutex.Dispose() }
 }
-$conhost = Join-Path $env:SystemRoot 'System32\conhost.exe'
 $psExe = (Get-Command powershell.exe -ErrorAction Stop).Source
 if (-not $trayRunning -and (Test-Path -LiteralPath $TrayScript -PathType Leaf)) {
-  $trayArgs = "--headless `"$psExe`" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$TrayScript`""
-  Start-Process -FilePath $conhost -ArgumentList $trayArgs `
-    -WorkingDirectory $EngineRoot -WindowStyle Hidden | Out-Null
+  $trayArgs = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$TrayScript`""
+  Start-DreamSkinHeadlessProcess -FilePath $psExe -ArgumentLine $trayArgs -WorkingDirectory $EngineRoot | Out-Null
 }
 
 function Show-ExistingCodexWindowIfAny {
   $vis = @(Get-Process -Name 'ChatGPT' -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })
   if ($vis.Count -eq 0) { return $false }
-  Add-Type -TypeDefinition @'
+  if (-not ('JbyWinFocusV2' -as [type])) {
+    Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public static class JbyWinFocus {
+public static class JbyWinFocusV2 {
   [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
+  [DllImport("user32.dll")] public static extern bool IsZoomed(IntPtr hWnd);
 }
 '@ -ErrorAction SilentlyContinue
+  }
   foreach ($p in $vis) {
     try {
-      [void][JbyWinFocus]::ShowWindowAsync($p.MainWindowHandle, 9)
-      [void][JbyWinFocus]::SetForegroundWindow($p.MainWindowHandle)
+      $hWnd = $p.MainWindowHandle
+      if ([JbyWinFocusV2]::IsIconic($hWnd) -or -not [JbyWinFocusV2]::IsZoomed($hWnd)) {
+        [void][JbyWinFocusV2]::ShowWindowAsync($hWnd, 3)
+      } else {
+        [void][JbyWinFocusV2]::ShowWindowAsync($hWnd, 5)
+      }
+      [void][JbyWinFocusV2]::SetForegroundWindow($hWnd)
     } catch {}
   }
   return $true
@@ -69,9 +76,8 @@ if ($visChat.Count -gt 0 -and $cdp9335Alive) {
     $_.CommandLine -and $_.CommandLine -match 'JBYLiquidGlass\\engine\\scripts\\injector\.mjs' -and $_.CommandLine -match '--port\s+9335'
   })
   if ($injAlive.Count -eq 0 -and (Test-Path -LiteralPath $StartScript -PathType Leaf)) {
-    $startArgs = "--headless `"$psExe`" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$StartScript`" -Port 9335"
-    Start-Process -FilePath $conhost -ArgumentList $startArgs `
-      -WorkingDirectory $EngineRoot -WindowStyle Hidden | Out-Null
+    $startArgs = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$StartScript`" -Port 9335 -Quiet"
+    Start-DreamSkinHeadlessProcess -FilePath $psExe -ArgumentLine $startArgs -WorkingDirectory $EngineRoot | Out-Null
   }
   exit 0
 }
@@ -91,8 +97,14 @@ if ($allChat.Count -gt 0 -and $visChat.Count -eq 0) {
   Start-Sleep -Milliseconds 600
 }
 
-# Launch Codex with CDP 9335 + Liquid Glass skin
+# Launch Codex with CDP 9335 + Liquid Glass skin (zero terminal popup, always maximized)
 Remove-Item -LiteralPath (Join-Path $StateRoot 'paused') -Force -ErrorAction SilentlyContinue
 if (Test-Path -LiteralPath $StartScript -PathType Leaf) {
-  & $psExe -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File $StartScript -Port 9335 -RestartExisting
+  $launchArgs = "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$StartScript`" -Port 9335 -RestartExisting"
+  $proc = Start-DreamSkinHeadlessProcess -FilePath $psExe -ArgumentLine $launchArgs -WorkingDirectory $EngineRoot -PassThru
+  try {
+    [void]$proc.WaitForExit()
+  } finally {
+    $proc.Dispose()
+  }
 }

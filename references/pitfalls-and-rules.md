@@ -104,8 +104,8 @@
 - **故障现象**：重启 ChatGPT 或托盘应用皮肤时弹窗提示 `! 显示校验失败` 或 `.start-result-*.json` 记录 `renderer-verification-failed`，但实际上皮肤已经生效。
 - **根本原因**：当 ChatGPT 窗口被其他最大化窗口遮挡时，Chromium 将 `document.visibilityState` 置为 `"hidden"`，导致 `verifySession` 的 `documentPass` 为 `false`；而 `scripts/common-windows.ps1` 中的 `Invoke-DreamSkinCodexWindowActivation` 仅使用 `WScript.Shell.AppActivate`，在 Windows 11 前台锁机制下经常无法唤起主窗体。此外，从短期子 Shell 直接启动的 `node.exe` watcher 在父作业对象退出时会被系统一并回收。
 - **硬性规则**：
-  - `Invoke-DreamSkinCodexWindowActivation` 优先通过 Win32 `ShowWindowAsync(hWnd, 9)` + `SetForegroundWindow(hWnd)` 拉起可见窗体后再回退 `AppActivate`；
-  - 常驻 `injector.mjs --watch` 必须通过 `conhost.exe --headless` 或独立进程创建（如 WMI `Win32_Process.Create`）运行，并同步刷新 `%LOCALAPPDATA%\JBYLiquidGlass\state.json` 中的 `injectorPid` 与 `browserId`。
+  - `Invoke-DreamSkinCodexWindowActivation` 优先通过 Win32 `IsIconic`/`IsZoomed` + `ShowWindowAsync`（最小化才恢复，常规可见仅 `SW_SHOW(5)`，显式 `-Maximize` 用 `SW_SHOWMAXIMIZED(3)`，**严禁无条件 `SW_RESTORE(9)` 缩小最大化窗口**，详见规则 27）+ `SetForegroundWindow(hWnd)` 拉起可见窗体后再回退 `AppActivate`；
+  - 常驻 `injector.mjs --watch` 必须通过 `Start-DreamSkinHeadlessProcess`（`.NET ProcessStartInfo` `UseShellExecute = $false; CreateNoWindow = $true`）或 `conhost.exe --headless` 运行，禁止裸 `Start-Process -WindowStyle Hidden`（详见规则 25），并同步刷新 `%LOCALAPPDATA%\JBYLiquidGlass\state.json` 中的 `injectorPid` 与 `browserId`。
 
 ### 18. 视觉交付强制门禁：禁止“只看代码/哈希盲交付”，必须实窗多视图截图逐帧核验
 - **历史教训**：此前多轮交接反复只核对文件 SHA-256 哈希和代码行号，缺少对真实渲染窗口的逐项视觉检查，导致 `<main>` `clip-path` 截断、设置全栏亮橘、流光 `opacity: 0` 等肉眼立即可见的问题被反复遗漏。
@@ -119,3 +119,67 @@
 ### 19. 双端物理隔离与双路径同步红线
 - 修改 ChatGPT/Codex 皮肤任务中，**绝对禁止修改任何 `antigravity-*` 文件或重启 `Antigravity.exe`**；
 - 修改完源码后，必须同步至 `%LOCALAPPDATA%\JBYLiquidGlass\engine\` 与 `%LOCALAPPDATA%\Programs\JBYLiquidGlass\payload\` 两处部署目录，并通过 `node --check`、PowerShell AST 检查、CSS 花括号配平、`injector.mjs --self-test` 及 `--check-payload`。
+
+---
+
+## 三、v3.2.2 光学质感、动效布局与后台守护零弹窗精修新增红线（Rules 20–27）
+
+### 20. 清除主区原生 `[data-app-shell-surface-backing]` 与其 `::after` 内阴影幽灵外框
+- **故障现象**：聊天、工作、Codex 三个主界面在紧贴左侧栏右侧与顶部菜单栏下方都会出现一个带圆角（`12px`）的细灰边框/微白底框，破坏悬浮侧栏与无界壁纸的协调感。
+- **根本原因**：ChatGPT Desktop 在 `<main>` 下层渲染了 `div[data-app-shell-surface-backing="true"]`（`bg-surface` + `rounded-s-xl-base` + `::after { box-shadow: rgba(3,3,3,0.08) 0 0 0 0.5px inset }`）。
+- **硬性规则**：在 `@layer dreamskin-accessibility` 中将 `[data-app-shell-surface-backing]` 及 `::before`/`::after` 彻底归零（`opacity: 0; background: transparent; box-shadow: none; content: none`）。
+
+### 21. 禁止在运行态叠加多余 `.ds-lg-aurora-rim` DOM 节点与硬边框，必须单环 `::after` 彗星流光
+- **故障现象**：执行任务时输入框边缘出现一条诡异的水平「小白条」并在深色硬框内僵硬滑动。
+- **根本原因**：在已有 `border`、`::after` 高光环与硬改的 `border-color` 外又追加了 `inset: -1px; padding: 2.5px;` 的 `<span class="ds-lg-aurora-rim">`，三环同心叠加且 `conic-gradient` 含 30° 宽纯白段，在 `7.6:1` 宽长输入框上被投影成一条长白条。
+- **硬性规则**：与 Antigravity 对齐，**不插入额外 DOM 节点、不硬覆盖深色静态边框**，直接复用 `[data-dream-lg-composer][data-dream-lg-running="active"]::after`（Chat/Codex `1.5px` bevel、Work 复用 `var(--ds-lg-composer-edge-mask)`）绘制单尾丝滑 `conic-gradient` 光彗星（核心高光收窄至 ~10° 并柔羽化，辅以轻量 `drop-shadow` 与大气层外光晕）。
+
+### 22. 输入框厚重通透感与单调折射公式（消除白底隐身、中心折痕与 `clip-path` 截断阴影）
+- **故障现象**：浅色/白底壁纸上输入框发轻飘甚至边缘隐身；`refractScale = 200%` 时内部出现水平折痕或中心菱形镜像折叠；GPT Work 输入框左侧几乎无外阴影与外框线；Codex 顶部「此计算机 | 选择项目」失去玻璃底座。
+- **根本原因**：
+  1. `composer` 基底在 `transparency = 100` 下降至 `0.008` 纯空气，缺少顶高光与底层微环境反光及深冰色接触阴影；
+  2. `dome = (1-t)^1.45` 且 `scale > bezel` 破坏了映射单调性，在倒角内边界产生折痕；
+  3. `work-composer::before` 的 `clip-path: path(...)` 会把外侧 CSS `box-shadow` 全部裁掉，而若直接对两条独立子路径做 `stroke` 会在 `+ 帮我批准` 处画出内部横线。
+- **硬性规则**：
+  - 折射曲线采用薄壁高曲率 `Math.pow(1 - t, 2.25)`，并施加数学单调上限 `scale <= Math.min(22, bezel * 1.08, qh * 0.26)`；`work-composer` 测量高度取 `Math.max(r.height, paintHeight)`；
+  - 亮色玻璃体保持 4 段立体光晕 + 深冰色接触线与多层悬浮阴影，恢复 Codex 顶部 `[data-composer-rail][data-composer-rail-placement="above"]` 嵌入玻璃胶囊；
+  - `work-composer` 外阴影与 `1px` 轮廓线通过独立 `.ds-lg-work-shadow` SVG 滤镜完成：先利用 `SourceAlpha` 并集融合两段轮廓，再 `feMorphology dilate + operator="out"` 与 `feDropShadow + operator="out"`，既不触发父级 Backdrop Root，又零内部横缝。
+
+### 23. 设置窗口文字贴边比例与搜索框双框修复 + Antigravity 同款发光晶透质感
+- **故障现象**：「设置 -> 账户」中 `姓名`、`套餐`/`Plus`、`年龄`/`18 岁及以上` 紧贴卡片左右边框；左上角「搜索」框在圆角胶囊内套出直角矩形框；卡片底部阴影发灰脏暗，缺少 Antigravity 设置窗的发光通透感。
+- **根本原因**：原生设置行使用 `px-[var(--settings-row-padding-inline)]` 且该变量被设为 `0px`；样式此前误直接修饰了圆角搜索容器内部的裸 `<input>`；外窗与内卡用了深灰外框与重灰阴影而非发光纯白高光边。
+- **硬性规则**：
+  - 在 `[data-settings-panel]` 设置 `--settings-row-padding-inline: 18px !important;` 并给卡片直系行加 `padding-inline: 18px !important;`；
+  - 只修饰外层 `div[class*="rounded-full"]:has(> input)`，保持内部 `<input>` 无边框透明；
+  - 设置外窗与内卡采用亮白发光轮廓（`border: 1px solid rgb(255 255 255 / .76~.84)`）、柔和白色发光外晕（`0 0 34px -4px rgb(255 255 255 / .38)`）与内部柔和泛光（`inset 0 0 22px rgb(255 255 255 / .22)`），背景遮罩微暗虚化以衬托发光边缘。
+
+### 24. `aria-pressed` 模式切换瞬时同步
+- 在 `domObs` 中监听分段切换器 `[role="group"]` 内的 `aria-pressed` 变化，确保「聊天 ↔ 工作」切换时首帧零延迟刷新 `data-dream-lg-composer` 表面标记与 SVG 镜片。
+
+### 25. Windows 11 禁用裸 `Start-Process -WindowStyle Hidden` 拉起 `powershell.exe`/`node.exe`（消除后台终端弹窗）
+- **故障现象**：即使未打开 ChatGPT，系统托盘后台守护或挂肤脚本执行时仍会凭空弹出一个黑色终端（Windows Terminal / `conhost.exe`）窗口。
+- **根本原因**：Windows 11 默认将 Windows Terminal 设为终端宿主；PowerShell 裸调用 `Start-Process -FilePath powershell.exe / node.exe -WindowStyle Hidden` 默认走 `ShellExecute` 路径且**不设置 Win32 `CREATE_NO_WINDOW (0x08000000)`**，导致 Windows Terminal 拦截进程并弹出可见终端页签。
+- **硬性规则**：
+  - 所有后台脚本（`tray-jby-liquid-glass.ps1`、`start-dream-skin.ps1`、`launch-codex-with-jby.ps1`、`apply-community-theme.ps1`）启动 `powershell.exe` 或 `node.exe` 一律使用 `common-windows.ps1` 中的 **`Start-DreamSkinHeadlessProcess`**（`[System.Diagnostics.ProcessStartInfo]` 设置 `UseShellExecute = $false; CreateNoWindow = $true; WindowStyle = Hidden`）；
+  - 对长期驻留的后台 daemon（如 `node.exe --watch`）**严禁开启 `RedirectStandardOutput`/`RedirectStandardError` 匿名管道**，防止父进程退出后子进程写满 4KB 管道缓冲而阻塞或 `EPIPE` 崩溃。
+
+### 26. Auto-Guard 后台常驻 `ChatGPT.exe` 自重启死循环与静默附加红线
+- **故障现象**：用户根本未打开 ChatGPT（仅关闭窗体后后台常驻）时，ChatGPT 却反复自行重启、弹提示框（甚至出现旧称 `Dream Skin`）并不断拉起终端。
+- **根本原因**：
+  1. 关闭最后一个 ChatGPT/Codex 窗口后，`ChatGPT.exe` 仍常驻后台（`MainWindowHandle == 0`、`document.visibilityState === 'hidden'`、CDP `9335` 仍存活）；
+  2. `Invoke-DreamSkinAutoGuardTick` 此前先检查 `$cdpHealthy` 再检查可见窗口，且 `Test-DreamSkinRecordedInjectorRunning` 仅看 `state.json` 忽略了实际存活的 `injector.mjs --watch` 进程，每 18 秒误判为掉线并触发 `Start-DreamSkinVerifiedTrayApply -Quiet`；
+  3. `Start-DreamSkinVerifiedTrayApply` 在 `-Quiet` 模式下仍传入 `-PromptRestart`，`start-dream-skin.ps1` 见隐藏页签即把 `$debugReady` 置假并弹出重启确认或强杀重开；若校验失败回滚又杀掉重开裸进程，18 秒后再次触发形成无限自重启死循环。
+- **硬性规则**：
+  - `Invoke-DreamSkinAutoGuardTick` 必须在 `$cdpHealthy` 与 WMI 检查**之前**优先检查 `$visibleProcs = @($fastProcs | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })`，若为 0 立即 `return`，绝不干预未打开或已关闭的后台进程；
+  - `Test-DreamSkinRecordedInjectorRunning` 必须在 `state.json` 缺失或陈旧时回退检查实时运行的 `node.exe`（`injector.mjs --watch --port $Port`）；
+  - `Start-DreamSkinVerifiedTrayApply -Quiet` 严禁附带 `-PromptRestart`，且必须传递 `-Quiet`；`start-dream-skin.ps1` 在 `-Quiet` 下禁止弹窗且禁止对隐藏页签触发强杀重启；回滚若发现无可见窗口则严禁自动重新拉起 ChatGPT；
+  - 对无 CDP 的裸 `ChatGPT.exe` 强制执行 **20 秒会话存活期保护**（运行超 20 秒的既有会话绝不自动重启）以及失败指数退避冷却（`60s → 180s → 600s`）；同时彻底清除用户可见提示文案与 `theme.json` 中残余的 `Dream Skin` / `Codex Dream Skin` 旧称，统一为 **`JBY Liquid Glass`**。
+
+### 27. 禁止无条件调用 Win32 `ShowWindowAsync(hWnd, 9)`（`SW_RESTORE`），确保 ChatGPT 始终最大化打开
+- **故障现象**：每次打开 ChatGPT/Codex 都是一个小浮窗，而非正常的最大化全屏窗口。
+- **根本原因**：
+  1. `common-windows.ps1` 的 `Invoke-DreamSkinCodexWindowActivation` 与 `launch-codex-with-jby.ps1` 的 `Show-ExistingCodexWindowIfAny` 均无条件调用 `ShowWindowAsync(hWnd, 9)`（`SW_RESTORE = 9`），在 Win32 中对已最大化窗口调用 `SW_RESTORE` 会主动将其**还原缩小成普通小窗**；
+  2. `start-dream-skin.ps1` 启动参数缺少 `--start-maximized`，`Start-DreamSkinCodexDirect` 缺少 `-WindowStyle Maximized`，且 Electron `BrowserWindow` 创建主窗体后会忽略启动标志，必须在主窗体句柄出现后主动最大化。
+- **硬性规则**：
+  - 窗体激活必须先用 Win32 `IsIconic(hWnd)` 和 `IsZoomed(hWnd)` 判断状态：最小化时恢复（`-Maximize` 用 `3`），未最大化且要求最大化时用 `SW_SHOWMAXIMIZED (3)`，否则仅用 `SW_SHOW (5)`，**严禁对非最小化窗口调用 `SW_RESTORE (9)`**；
+  - `start-dream-skin.ps1` 在 `$launchedWithCdp` 启动路径追加 `--start-maximized`、`Start-DreamSkinCodexDirect` 追加 `-WindowStyle Maximized`，并在 CDP 就绪及校验通过后调用 `Wait-DreamSkinCodexWindowMaximized` / `Invoke-DreamSkinCodexWindowActivation -Maximize`；同时 `tray-jby-liquid-glass.ps1` 在窗体从隐藏/关闭跃迁至新打开（`$guardHadVisibleWindow: $false -> $true`）时触发一次边缘最大化，兼顾任务栏从后台唤醒与手动缩放自由。

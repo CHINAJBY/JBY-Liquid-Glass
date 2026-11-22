@@ -1322,6 +1322,7 @@
     document.getElementById("ds-lg-dynamic-style")?.remove();
     document.getElementById(LG_SVG_ID)?.remove();
     document.getElementById(LG_CANVAS_ID)?.remove();
+    for (const s of document.querySelectorAll(".ds-lg-work-shadow, .ds-lg-aurora-rim")) s.remove();
     const root = document.documentElement;
     if (root) {
       root.removeAttribute("data-dream-lg");
@@ -1560,20 +1561,22 @@
     const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], aside.app-shell-left-panel, .group\\/turn-diff-header`;
     const BANNER_SEL = 'aside[class*="banner-"], [class*="ComposerBannerPortal"] aside';
     const LENS_SLOTS = [
-      { name: "composer", zone: "composer", filterId: "ds-lg-lens-composer", cssVar: "--ds-lg-lens-filter", selector: COMPOSER_SEL, multi: true, baseScale: 22, defaultR: 26, bezelFn: (w, h) => Math.max(9, Math.min(18, Math.min(w, h) * 0.22)) },
-      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 20, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
-      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 20, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
-      { name: "preview", filterId: "ds-lg-lens-preview", cssVar: "--ds-lg-preview-lens", selector: "[data-dream-lg-optic-preview]", baseScale: 22, defaultR: 18, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
+      { name: "composer", zone: "composer", filterId: "ds-lg-lens-composer", cssVar: "--ds-lg-lens-filter", selector: COMPOSER_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.26, defaultR: 26, bezelFn: (w, h) => Math.max(10, Math.min(20, Math.min(w, h) * 0.24)) },
+      { name: "rail", zone: "composer", filterId: "ds-lg-lens-rail", cssVar: "--ds-lg-lens-rail", selector: '[data-composer-rail][data-composer-rail-placement="above"]', excludeClosest: COMPOSER_SEL, multi: true, baseScale: 14, maxHeightRatio: 0.24, defaultR: 18, bezelFn: (w, h) => Math.max(8, Math.min(14, Math.min(w, h) * 0.24)) },
+      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.24, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
+      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.24, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
+      { name: "preview", filterId: "ds-lg-lens-preview", cssVar: "--ds-lg-preview-lens", selector: "[data-dream-lg-optic-preview]", baseScale: 18, maxHeightRatio: 0.26, defaultR: 18, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
     ];
     const SHARED_FILTERS = [
-      { name: "composerShared", zone: "composer", filterId: "ds-lg-lens-composer-shared", cssVar: "--ds-lg-lens-filter", w: 320, h: 88, r: 26, bez: 15, baseScale: 22 },
-      { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 14, baseScale: 20 },
-      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 280, h: 180, r: 20, bez: 14, baseScale: 20 },
-      { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 14, baseScale: 20 },
-      { name: "attachShared", zone: "attach", filterId: "ds-lg-lens-attach-shared", cssVar: "--ds-lg-lens-attach", w: 240, h: 280, r: 22, bez: 14, baseScale: 20 },
-      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 180, h: 140, r: 20, bez: 14, baseScale: 18 },
-      { name: "settings", zone: "settings", filterId: "ds-lg-lens-settings", cssVar: "--ds-lg-lens-settings", w: 320, h: 220, r: 24, bez: 14, baseScale: 16 },
-      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 180, h: 180, r: 22, bez: 14, baseScale: 20 },
+      { name: "composerShared", zone: "composer", filterId: "ds-lg-lens-composer-shared", cssVar: "--ds-lg-lens-filter", w: 320, h: 88, r: 26, bez: 16, baseScale: 18 },
+      { name: "railShared", zone: "composer", filterId: "ds-lg-lens-rail-shared", cssVar: "--ds-lg-lens-rail", w: 320, h: 48, r: 18, bez: 11, baseScale: 14 },
+      { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 14, baseScale: 18 },
+      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 280, h: 180, r: 20, bez: 14, baseScale: 18 },
+      { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 14, baseScale: 18 },
+      { name: "attachShared", zone: "attach", filterId: "ds-lg-lens-attach-shared", cssVar: "--ds-lg-lens-attach", w: 240, h: 280, r: 22, bez: 14, baseScale: 18 },
+      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 180, h: 140, r: 20, bez: 14, baseScale: 16 },
+      { name: "settings", zone: "settings", filterId: "ds-lg-lens-settings", cssVar: "--ds-lg-lens-settings", w: 320, h: 220, r: 24, bez: 14, baseScale: 14 },
+      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 180, h: 180, r: 22, bez: 14, baseScale: 18 },
     ];
 
     const slotNodes = new Map();
@@ -1682,8 +1685,9 @@
           }
           const t = d / bez;
           const edgeFade = Math.min(1, t / 0.14);
-          const dome = Math.pow(1 - t, 1.45);
-          const mag = dome * (0.38 + 0.62 * edgeFade) * 0.90;
+          // Thin-wall Apple/Alpha-Lock curved bezel meniscus: crisp edge refraction, calm distortion-free interior
+          const dome = Math.pow(1 - t, 2.25);
+          const mag = dome * (0.42 + 0.58 * edgeFade) * 0.92;
           data[idx] = Math.max(0, Math.min(255, Math.round(127.5 - nx * mag * 127.5)));
           data[idx + 1] = Math.max(0, Math.min(255, Math.round(127.5 - ny * mag * 127.5)));
           data[idx + 2] = 128;
@@ -1806,9 +1810,10 @@
       }
     };
     const clearComposerOutline = (composer) => {
-      for (const name of ["--ds-lg-composer-outline-radius", "--ds-lg-composer-clip", "--ds-lg-composer-edge-mask", "--ds-lg-composer-paint-height"]) {
+      for (const name of ["--ds-lg-composer-outline-radius", "--ds-lg-composer-clip", "--ds-lg-composer-edge-mask", "--ds-lg-composer-paint-height", "--ds-lg-work-shadow-img"]) {
         composer.style.removeProperty(name);
       }
+      composer.querySelector(":scope > .ds-lg-work-shadow")?.remove();
     };
     const syncWorkOutline = (composer, body, rail) => {
       const frame = composer.getBoundingClientRect();
@@ -1837,16 +1842,45 @@
       };
       const path = `${outline(body, bodyRect)} ${outline(rail, railRect)}`;
       const clip = `path("${path}")`;
+      const paintW = Math.max(1, composer.clientWidth);
       const paintHeight = Math.max(composer.clientHeight, bodyRect.bottom - frame.top, railRect.bottom - frame.top);
       // Add the two native shapes before eroding the mask, so their overlap
-      // contributes to one outline rather than adding a second glass seam.
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${composer.clientWidth} ${paintHeight}">` +
-        '<filter id="rim"><feMorphology in="SourceAlpha" operator="erode" radius="2" result="inner"/>' +
+      // contributes to one crisp 1.5px outline rather than adding a second glass seam.
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${paintW} ${paintHeight}">` +
+        '<filter id="rim"><feMorphology in="SourceAlpha" operator="erode" radius="1.5" result="inner"/>' +
         '<feComposite in="SourceGraphic" in2="inner" operator="out"/></filter>' +
         `<path d="${path}" fill="white" filter="url(#rim)"/></svg>`;
+      // Unclipped outer elevation shadow + crisp 1px dark-ice rim around the exact unified L-shape
+      // (clip-path on ::before cuts off outer CSS box-shadows; this SVG layer punches out the interior).
+      const isDark = resolvedShell() === "dark";
+      const pad = 32;
+      const rimStroke = isDark ? "rgba(255,255,255,0.28)" : "rgba(18,28,48,0.26)";
+      const dropCol = isDark ? "rgb(0,0,0)" : "rgb(16,24,44)";
+      const dropOp1 = isDark ? "0.46" : "0.22";
+      const dropOp2 = isDark ? "0.30" : "0.14";
+      const shadowSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-pad} ${-pad} ${paintW + pad * 2} ${paintHeight + pad * 2}">` +
+        `<defs><filter id="ds" x="-40%" y="-40%" width="180%" height="180%">` +
+        `<feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="${dropCol}" flood-opacity="${dropOp1}" result="s1"/>` +
+        `<feDropShadow dx="0" dy="3" stdDeviation="3.5" flood-color="${dropCol}" flood-opacity="${dropOp2}" result="s2"/>` +
+        `<feMerge result="sh"><feMergeNode in="s1"/><feMergeNode in="s2"/></feMerge>` +
+        `<feComposite in="sh" in2="SourceAlpha" operator="out" result="outerSh"/>` +
+        `<feMorphology in="SourceAlpha" operator="dilate" radius="1" result="dil"/>` +
+        `<feComposite in="dil" in2="SourceAlpha" operator="out" result="ring"/>` +
+        `<feFlood flood-color="${rimStroke}" result="rc"/>` +
+        `<feComposite in="rc" in2="ring" operator="in" result="outerRim"/>` +
+        `<feMerge><feMergeNode in="outerSh"/><feMergeNode in="outerRim"/></feMerge></filter></defs>` +
+        `<path d="${path}" fill="black" filter="url(#ds)"/></svg>`;
       setStyleProperty(composer, "--ds-lg-composer-clip", clip);
       setStyleProperty(composer, "--ds-lg-composer-edge-mask", `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+      setStyleProperty(composer, "--ds-lg-work-shadow-img", `url("data:image/svg+xml,${encodeURIComponent(shadowSvg)}")`);
       setStyleProperty(composer, "--ds-lg-composer-paint-height", `${paintHeight}px`);
+      let dropEl = composer.querySelector(":scope > .ds-lg-work-shadow");
+      if (!dropEl) {
+        dropEl = document.createElement("span");
+        dropEl.className = "ds-lg-work-shadow";
+        dropEl.setAttribute("aria-hidden", "true");
+        composer.prepend(dropEl);
+      }
     };
     const syncSurfaceMarkers = () => {
       for (const rootEl of document.querySelectorAll('[class*="ComposerLayoutRoot"][data-composer-utility-bar-variant="home"], [data-dream-lg-surface="work-composer"]')) {
@@ -1926,7 +1960,7 @@
         const mult = Math.max(0, zp.refractScale / 100);
         const enabled = mult > 0.02;
         if (enabled) {
-          const scaleStr = (sf.baseScale * mult).toFixed(2);
+          const scaleStr = Math.min(26, sf.baseScale * mult).toFixed(2);
           if (entry.lastScale !== scaleStr) {
             entry.feDisp.setAttribute("scale", scaleStr);
             entry.lastScale = scaleStr;
@@ -1967,8 +2001,11 @@
         }
 
         const primary = targets[0];
+        const workPaintH = slot.name === "composer" && primary.el.getAttribute("data-dream-lg-surface") === "work-composer"
+          ? parseFloat(primary.el.style.getPropertyValue("--ds-lg-composer-paint-height")) || 0
+          : 0;
         const qw = Math.max(32, Math.round(primary.r.width / 8) * 8);
-        const qh = Math.max(24, Math.round(primary.r.height / 8) * 8);
+        const qh = Math.max(24, Math.round(Math.max(primary.r.height, workPaintH) / 8) * 8);
         const radiusStyle = slot.name === "composer" && primary.el.style.getPropertyValue("--ds-lg-composer-outline-radius");
         const qr = Math.max(4, Math.round(parseFloat(radiusStyle) || getRadiusPx(primary.el, slot.defaultR)));
         const qb = Math.round(slot.bezelFn(qw, qh));
@@ -1981,7 +2018,10 @@
             entry.lastKey = gKey;
           }
         }
-        const scaleStr = (slot.baseScale * mult).toFixed(2);
+        const rawScale = slot.baseScale * mult;
+        // Keep displacement <= ~1.05 * bezel so refraction is mathematically monotonic (zero inner crease line!)
+        const monoCap = Math.max(10, Math.min(22, qb * 1.08, qh * (slot.maxHeightRatio || 0.24)));
+        const scaleStr = Math.min(monoCap, rawScale).toFixed(2);
         if (entry.lastScale !== scaleStr) {
           entry.feDisp.setAttribute("scale", scaleStr);
           entry.lastScale = scaleStr;
@@ -2852,11 +2892,8 @@ void main() {
         if (runningSurface !== surface) {
           runningSurface?.removeAttribute("data-dream-lg-running");
           runningRim?.remove();
+          runningRim = null;
           runningSurface = surface;
-          runningRim = document.createElement("span");
-          runningRim.className = "ds-lg-aurora-rim";
-          runningRim.setAttribute("aria-hidden", "true");
-          surface.appendChild(runningRim);
         }
         if (surface.getAttribute("data-dream-lg-running") !== "active") surface.setAttribute("data-dream-lg-running", "active");
         if (root.getAttribute("data-dream-lg-busy") !== "true") root.setAttribute("data-dream-lg-busy", "true");
@@ -2974,7 +3011,7 @@ void main() {
           if (track && activeSegTracks.has(track)) syncSegmentedTrack(track, true);
           if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) controlsChanged = true;
           if (rec.attributeName === "aria-busy" || rec.attributeName === "data-streaming" || rec.attributeName === "data-is-streaming" || rec.attributeName === "data-status" || rec.attributeName === "data-turn-status") controlsChanged = true;
-          if (rec.attributeName === "aria-expanded" || rec.attributeName === "data-composer-utility-bar-variant" || rec.attributeName === "data-app-shell-active-page" || rec.attributeName === "inert") layoutChanged = true;
+          if (rec.attributeName === "aria-expanded" || rec.attributeName === "data-composer-utility-bar-variant" || rec.attributeName === "data-app-shell-active-page" || rec.attributeName === "inert" || (rec.attributeName === "aria-pressed" && track)) layoutChanged = true;
           continue;
         }
         if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) controlsChanged = true;
@@ -3114,15 +3151,15 @@ void main() {
   // === Live Optical Parameters Engine (0ms rAF + Multi-Zone updates across all themes) ===
   const LIQUID_ZONES = ["composer", "slash", "attach", "bubble", "writing", "sidebar", "settings", "cards", "popover"];
   const ZONE_OPTICS = {
-    composer: { hi: 0.11, mid: 0.025, lo: 0.070, blur: 1.1, rim: 0.15, darkHi: 0.11, darkMid: 0.18, darkLo: 0.24, darkRim: 0.22 },
-    slash:    { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.17, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
-    attach:   { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.17, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
-    bubble:   { hi: 0.18, mid: 0.055, lo: 0.120, blur: 1.4, rim: 0.16, darkHi: 0.12, darkMid: 0.20, darkLo: 0.28, darkRim: 0.24 },
-    settings: { hi: 0.34, mid: 0.180, lo: 0.260, blur: 7.0, rim: 0.18, darkHi: 0.24, darkMid: 0.34, darkLo: 0.42, darkRim: 0.24 },
-    writing:  { hi: 0.24, mid: 0.075, lo: 0.155, blur: 3.2, rim: 0.16, darkHi: 0.12, darkMid: 0.22, darkLo: 0.30, darkRim: 0.24 },
-    sidebar:  { hi: 0.18, mid: 0.060, lo: 0.115, blur: 3.2, rim: 0.15, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
-    cards:    { hi: 0.20, mid: 0.065, lo: 0.130, blur: 3.6, rim: 0.15, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
-    popover:  { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.16, darkHi: 0.52, darkMid: 0.46, darkLo: 0.42, darkRim: 0.24, darkTintPopover: true },
+    composer: { hi: 0.16, mid: 0.050, lo: 0.105, blur: 1.8, rim: 0.22, darkHi: 0.13, darkMid: 0.19, darkLo: 0.25, darkRim: 0.26 },
+    slash:    { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.18, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
+    attach:   { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.18, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
+    bubble:   { hi: 0.20, mid: 0.065, lo: 0.135, blur: 1.6, rim: 0.18, darkHi: 0.13, darkMid: 0.21, darkLo: 0.28, darkRim: 0.24 },
+    settings: { hi: 0.40, mid: 0.220, lo: 0.300, blur: 10.0, rim: 0.20, darkHi: 0.24, darkMid: 0.34, darkLo: 0.42, darkRim: 0.26 },
+    writing:  { hi: 0.24, mid: 0.075, lo: 0.155, blur: 3.2, rim: 0.18, darkHi: 0.12, darkMid: 0.22, darkLo: 0.30, darkRim: 0.24 },
+    sidebar:  { hi: 0.20, mid: 0.068, lo: 0.130, blur: 3.6, rim: 0.17, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
+    cards:    { hi: 0.22, mid: 0.075, lo: 0.145, blur: 4.0, rim: 0.17, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
+    popover:  { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.18, darkHi: 0.52, darkMid: 0.46, darkLo: 0.42, darkRim: 0.24, darkTintPopover: true },
   };
   const normalizeClientLiveParams = (raw = {}) => {
     const num = (v, min, max, d) => {

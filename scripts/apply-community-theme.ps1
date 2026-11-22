@@ -391,8 +391,7 @@ function Invoke-DreamSkinCommunityStartAndVerify {
   $startProcess = $null
   $childExited = $false
   try {
-    $startProcess = Start-Process -FilePath $powershell -ArgumentList $argumentLine `
-      -WindowStyle Hidden -PassThru
+    $startProcess = Start-DreamSkinHeadlessProcess -FilePath $powershell -ArgumentLine $argumentLine -PassThru
     $childCompletionGraceMilliseconds = 300000
     $childCompletionTimeoutMilliseconds = [int](
       $OperationLockTimeoutMilliseconds + $childCompletionGraceMilliseconds
