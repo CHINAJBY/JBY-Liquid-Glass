@@ -1559,6 +1559,31 @@ function Invoke-DreamSkinCodexWindowActivation {
   param([Parameter(Mandatory = $true)][object]$Codex)
   $processes = @(Get-DreamSkinCodexProcesses -Codex $Codex)
   if ($processes.Count -eq 0) { return $false }
+  if (-not ('DreamSkinWin32Focus' -as [type])) {
+    try {
+      Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DreamSkinWin32Focus {
+  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hWnd, int nCmdShow);
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+}
+'@ -ErrorAction SilentlyContinue
+    } catch {}
+  }
+  $activated = $false
+  foreach ($process in $processes) {
+    try {
+      $procObj = Get-Process -Id ([int]$process.ProcessId) -ErrorAction SilentlyContinue
+      if ($null -ne $procObj -and $procObj.MainWindowHandle -ne [IntPtr]::Zero) {
+        if ('DreamSkinWin32Focus' -as [type]) {
+          [void][DreamSkinWin32Focus]::ShowWindowAsync($procObj.MainWindowHandle, 9)
+          if ([DreamSkinWin32Focus]::SetForegroundWindow($procObj.MainWindowHandle)) { $activated = $true }
+        }
+      }
+    } catch {}
+  }
+  if ($activated) { return $true }
   $shell = New-Object -ComObject WScript.Shell
   foreach ($process in $processes) {
     try {

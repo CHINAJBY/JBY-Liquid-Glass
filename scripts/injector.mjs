@@ -1814,6 +1814,11 @@ async function runWatch(options) {
   const stateRoot = dreamSkinStateRoot("win32");
   const sessions = new Map();
   const earlyScripts = new Map();
+  const earlyOpticsScripts = new Map();
+  const clearEarlyOptics = async (id, session) => {
+    await removeEarlyPayload(session, earlyOpticsScripts.get(id));
+    earlyOpticsScripts.delete(id);
+  };
   const fallbackTargets = new Map();
   const fallbackListeners = new Set();
   const targetFailures = new Map();
@@ -1887,10 +1892,24 @@ async function runWatch(options) {
     }
     return syncState;
   };
-  const applyOpticsToSession = async (session, payload) => {
-    const args = [payload.cachedStyleRevision, payload.theme.artKey,
-      payload.theme.id, payload.revision, payload.theme.liveParams];
-    return await session.evaluate(`window.__CODEX_DREAM_SKIN_STATE__?.applyOptics?.(...${JSON.stringify(args)}) === true`);
+  const opticsArguments = (payload) => [payload.cachedStyleRevision, payload.theme.artKey,
+    payload.theme.id, payload.revision, payload.theme.liveParams];
+  const applyOpticsToSession = (session, payload) => session.evaluate(
+    `window.__CODEX_DREAM_SKIN_STATE__?.applyOptics?.(...${JSON.stringify(opticsArguments(payload))}) === true`,
+  );
+
+  const registerEarlyOptics = async (id, session, payload) => {
+    const args = JSON.stringify(opticsArguments(payload));
+    const { identifier } = await session.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `(() => {
+        if (location.protocol !== "app:") return;
+        const args = ${args};
+        if (!window.__CODEX_DREAM_SKIN_STATE__?.applyOptics?.(...args)) window.__dsEarlyOptics = args;
+      })()`,
+    });
+    if (!identifier) throw new Error("CDP did not return an early optics identifier");
+    await clearEarlyOptics(id, session);
+    earlyOpticsScripts.set(id, identifier);
   };
   const pushPayloadToSessions = async (nextPayload, skipLiveApplyOnSession = null, { skipEarlyRefresh = false, opticsOnly = false } = {}) => {
     loadedPayload = nextPayload;
@@ -1905,6 +1924,15 @@ async function runWatch(options) {
       try {
         const applied = opticsOnly && await applyOpticsToSession(session, nextPayload);
         const previousEarlyScript = earlyScripts.get(id);
+        if (applied && previousEarlyScript && !fallbackTargets.get(id)) {
+          try {
+            await registerEarlyOptics(id, session, nextPayload);
+            continue;
+          } catch (error) {
+            console.error(`[dream-skin] early optics refresh unavailable for ${id}: ${error.message}`);
+          }
+        }
+        await clearEarlyOptics(id, session);
         let nextEarlyScript = null;
         try {
           nextEarlyScript = await registerEarlyPayload(
@@ -1925,6 +1953,7 @@ async function runWatch(options) {
         if (!applied && session !== skipLiveApplyOnSession) await applyToSession(session, loadedPayload.payload);
       } catch (error) {
         console.error(`[dream-skin] live theme update failed for ${id}: ${error.message}`);
+        await clearEarlyOptics(id, session);
         await removeEarlyPayload(session, earlyScripts.get(id));
         earlyScripts.delete(id);
         fallbackTargets.delete(id);
@@ -2241,6 +2270,7 @@ async function runWatch(options) {
       } else if (pauseChanged || payloadChanged) {
         for (const [id, session] of sessions) {
           try {
+            await clearEarlyOptics(id, session);
             const previousEarlyScript = earlyScripts.get(id);
             if (paused) {
               await removeFromSession(session);
@@ -2288,6 +2318,7 @@ async function runWatch(options) {
       }
       for (const [id, session] of sessions) {
         if (!activeIds.has(id) || session.closed) {
+          await clearEarlyOptics(id, session);
           await removeEarlyPayload(session, earlyScripts.get(id));
           earlyScripts.delete(id);
           fallbackTargets.delete(id);
@@ -2366,6 +2397,7 @@ async function runWatch(options) {
     wakePreferenceWait?.();
     identityAnchor.close();
     for (const [id, session] of sessions) {
+      await clearEarlyOptics(id, session);
       await removeEarlyPayload(session, earlyScripts.get(id));
       session.close();
     }

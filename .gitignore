@@ -5,3 +5,4 @@ assets/codex-app.ico
 *.tmp-*
 desktop-artifacts/
 scratch/
+.qa/

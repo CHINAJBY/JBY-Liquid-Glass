@@ -42,6 +42,10 @@
   const STYLE_REVISION = __DREAM_SKIN_STYLE_REVISION_JSON__;
   const PAYLOAD_REVISION = __DREAM_SKIN_PAYLOAD_REVISION_JSON__;
   const THEME = themeConfig && typeof themeConfig === "object" ? themeConfig : {};
+  const isLiquidGlassEdition = () => {
+    const id = String(THEME.id || "custom");
+    return id === "harmony-liquid-glass-lunar" || id.endsWith("-liquid-glass") || THEME.liquidGlass === true;
+  };
   // Only adapt declarations in the already validated community layer. Keep
   // foregrounds, borders and element opacity intact. Relative colors preserve
   // authored RGB/alpha (including percentages); local preferences replace alpha
@@ -827,7 +831,7 @@
   );
   const refreshComposerBorders = (composerNodes) => {
     const desired = new Set(
-      COMPOSER_BORDER_BRIDGES.length
+      COMPOSER_BORDER_BRIDGES.length && !isLiquidGlassEdition()
         ? composerNodes.filter((node) => !isWorkComposerNode(node))
         : []
     );
@@ -1298,10 +1302,6 @@
     delete window.__harmonyLiquidEngineInstalled;
   };
 
-  const isLiquidGlassEdition = () => {
-    const id = String(THEME.id || "custom");
-    return id === "harmony-liquid-glass-lunar" || id.endsWith("-liquid-glass") || THEME.liquidGlass === true;
-  };
 
   const LG_SVG_ID = "ds-lg-svg-defs";
   const LG_CANVAS_ID = "ds-lg-fx-canvas";
@@ -1448,24 +1448,74 @@
     root.style.setProperty("--ds-lg-spring-press", solveSpringLinear(0.17, 0.74, 28));
 
     const csRoot = getComputedStyle(root);
+    try {
+      if (typeof CSS !== "undefined" && typeof CSS.registerProperty === "function") {
+        CSS.registerProperty({
+          name: "--ds-lg-aurora-angle",
+          syntax: "<angle>",
+          inherits: false,
+          initialValue: "135deg",
+        });
+      }
+    } catch {}
     const accentRgb = parseRgbTriplet(THEME.colors?.accent || csRoot.getPropertyValue("--ds-accent-rgb"), "100,114,178");
     const accentAltRgb = parseRgbTriplet(THEME.colors?.accentAlt || THEME.colors?.highlight || csRoot.getPropertyValue("--ds-secondary-rgb"), accentRgb);
+    const rgbToHsl = (r, g, b) => {
+      const rn = r / 255, gn = g / 255, bn = b / 255;
+      const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+      const l = (max + min) / 2;
+      const d = max - min;
+      if (d < 1e-4) return { h: 215, s: 0, l };
+      const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      let h = max === rn ? ((gn - bn) / d + (gn < bn ? 6 : 0)) : max === gn ? ((bn - rn) / d + 2) : ((rn - gn) / d + 4);
+      return { h: (h * 60 + 360) % 360, s, l };
+    };
+    const hslToRgbStr = (h, s, l) => {
+      const hn = ((h % 360) + 360) % 360 / 360;
+      const sc = Math.max(0, Math.min(1, s));
+      const lc = Math.max(0, Math.min(1, l));
+      const q = lc < 0.5 ? lc * (1 + sc) : lc + sc - lc * sc;
+      const p = 2 * lc - q;
+      const hue = (t) => {
+        const tt = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
+        if (tt < 1 / 6) return p + (q - p) * 6 * tt;
+        if (tt < 1 / 2) return q;
+        if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
+        return p;
+      };
+      return `${Math.round(hue(hn + 1 / 3) * 255)} ${Math.round(hue(hn) * 255)} ${Math.round(hue(hn - 1 / 3) * 255)}`;
+    };
+    const [aR, aG, aB] = accentRgb.split(",").map(Number);
+    const baseHsl = rgbToHsl(aR, aG, aB);
     const THEME_OPTICS = {
-      "alpha-lock-liquid-glass": { prismA: "212 232 255", prismB: "136 174 242" },
-      "asuka-liquid-glass": { prismA: "255 218 192", prismB: "238 118 76" },
-      "chatgpt-dragon-liquid-glass": { prismA: "240 218 255", prismB: "184 118 220" },
-      "lock-liquid-glass": { prismA: "204 222 255", prismB: "99 124 214" },
-      "white-dragon-v-liquid-glass": { prismA: "238 224 255", prismB: "162 128 220" },
-      "harmony-liquid-glass-lunar": { prismA: "216 230 255", prismB: "132 168 238" },
+      "alpha-lock-liquid-glass":     { prismA: "210 236 255", prismB: "124 176 248", prismC: "168 206 255", mood: "cool" },
+      "asuka-liquid-glass":          { prismA: "255 216 184", prismB: "242 112 68",  prismC: "255 168 118", mood: "warm" },
+      "chatgpt-dragon-liquid-glass": { prismA: "242 214 255", prismB: "184 114 236", prismC: "138 168 255", mood: "violet" },
+      "lock-liquid-glass":           { prismA: "200 222 255", prismB: "96 130 226",  prismC: "150 186 250", mood: "cool" },
+      "white-dragon-v-liquid-glass": { prismA: "238 224 255", prismB: "162 128 226", prismC: "194 218 255", mood: "violet" },
+      "harmony-liquid-glass-lunar":  { prismA: "216 232 255", prismB: "128 170 242", prismC: "186 212 255", mood: "cool" },
     };
+    const autoMood = baseHsl.s < 0.12 ? "cool"
+      : (baseHsl.h < 52 || baseHsl.h >= 335) ? "warm"
+      : baseHsl.h < 175 ? "emerald"
+      : baseHsl.h < 252 ? "cool"
+      : "violet";
     const opticsSig = THEME_OPTICS[THEME.id] || {
-      prismA: accentRgb.replace(/,/g, " "),
-      prismB: accentAltRgb.replace(/,/g, " "),
+      prismA: hslToRgbStr(baseHsl.h - 14, Math.min(0.92, Math.max(0.42, baseHsl.s * 0.9)), 0.84),
+      prismB: hslToRgbStr(baseHsl.h, Math.min(0.95, Math.max(0.58, baseHsl.s * 1.12)), 0.62),
+      prismC: hslToRgbStr(baseHsl.h + 26, Math.min(0.90, Math.max(0.50, baseHsl.s)), 0.72),
+      mood: autoMood,
     };
+    const paletteMood = opticsSig.mood || autoMood;
     root.style.setProperty("--ds-lg-accent-rgb", accentRgb.replace(/,/g, " "));
     root.style.setProperty("--ds-lg-accent-alt-rgb", accentAltRgb.replace(/,/g, " "));
     root.style.setProperty("--ds-lg-prism-a", opticsSig.prismA);
     root.style.setProperty("--ds-lg-prism-b", opticsSig.prismB);
+    root.style.setProperty("--ds-lg-prism-c", opticsSig.prismC || opticsSig.prismA);
+    root.setAttribute("data-dream-lg-palette", paletteMood);
+    const flowPeriod = paletteMood === "warm" ? 2.25 : paletteMood === "violet" ? 2.40 : paletteMood === "emerald" ? 2.50 : 2.60;
+    root.style.setProperty("--ds-lg-flow-period", `${flowPeriod.toFixed(2)}s`);
+    root.style.setProperty("--ds-lg-flow-direction", paletteMood === "warm" ? "reverse" : "normal");
 
     let disposed = false;
     let radiusCache = new WeakMap();
@@ -1496,29 +1546,34 @@
     const COMPOSER_SEL = '.composer-surface-chrome, [class*="ComposerLayoutRoot"], [data-composer-surface-variant][data-composer-radius-variant], [data-ds-part="composer"]';
     const RAIL_SEL = '[data-composer-rail][class*="attached-"], [class*="rail-"][class*="attached-"], [class*="homeUtilityBar"], [class*="ComposerHomeUtilityBar"]';
     const MENU_OVERLAY_SEL = '[data-composer-overlay-floating-ui="true"]';
-    const MENU_PANEL_SEL = `:is(${MENU_OVERLAY_SEL}, ${MENU_OVERLAY_SEL} *):has(> [data-mention-list-scroll-area])`;
+    const MENU_PANEL_SEL = `:is(${MENU_OVERLAY_SEL}, ${MENU_OVERLAY_SEL} *):has(> [data-mention-list-scroll-area]), ${MENU_OVERLAY_SEL} > div:has([role="listbox"], [role="menu"], [role="option"], [data-mention-section-id])`;
     const SLASH_SEL = '[data-dream-lg-menu="slash"]';
     const ATTACH_SEL = '[data-dream-lg-menu="attach"]';
     const ADD_CONTEXT_SEL = '[data-composer-navigation-target="add-context"]:is([aria-expanded="true"], [data-state="open"])';
     const MENU_EDITOR_SEL = '[contenteditable="true"]:is([data-codex-composer], [data-composer-markdown])';
-    const WRITING_SEL = '[data-oai-writing-block-surface], [data-testid="chatgpt-writing-block"]';
-    const BUBBLE_SEL = '.thread-scroll-container :is([data-user-message-bubble="true"], [class~="bg-user-message"], [data-local-conversation-user-anchor] [class*="max-w-"][class*="rounded-2xl"])';
+    const WRITING_SEL = '[data-oai-writing-block-surface], [data-testid="chatgpt-writing-block"]:not(:has([data-oai-writing-block-surface]))';
+    const BUBBLE_SEL = ':is([data-user-message-bubble="true"], [class~="bg-user-message"], [data-local-conversation-user-anchor] [class*="max-w-"][class*="rounded-2xl"], [data-message-author-role="user"] .user-message-bubble-color, [data-message-author-role="user"] > div > div[class*="rounded-"])';
     const GOAL_BUTTON_SEL = 'button:is([aria-label="Clear goal" i], [aria-label="清除目标"])';
     const ACTIVE_PAGE_OFF = '[data-app-shell-active-page="false"], [inert]';
-    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${WRITING_SEL}, [data-user-message-bubble], [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], aside.app-shell-left-panel, .group\\/turn-diff-header`;
+    const OUTPUT_SURFACE_SEL = `${WRITING_SEL}, [data-dream-lg-surface="turn-diff"], .thread-scroll-container [data-markdown-copy="code-block"]:not([data-oai-writing-block-surface] *, [data-testid="chatgpt-writing-block"] *, [data-dream-lg-surface="turn-diff"] *)`;
+    const MESSAGE_LENS_SEL = `${BUBBLE_SEL}, ${OUTPUT_SURFACE_SEL}`;
+    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], aside.app-shell-left-panel, .group\\/turn-diff-header`;
     const BANNER_SEL = 'aside[class*="banner-"], [class*="ComposerBannerPortal"] aside';
     const LENS_SLOTS = [
-      { name: "composer", zone: "composer", filterId: "ds-lg-lens-composer", cssVar: "--ds-lg-lens-filter", selector: COMPOSER_SEL, multi: true, baseScale: 36, defaultR: 28, bezelFn: (w, h) => Math.max(15, Math.min(26, Math.min(w, h) * 0.32)) },
-      { name: "rail", zone: "composer", filterId: "ds-lg-lens-rail", cssVar: "--ds-lg-lens-filter", selector: `[data-dream-lg-surface="work-composer"] [data-composer-utility-rail], ${RAIL_SEL}`, excludeClosest: `:is(${COMPOSER_SEL}):not([data-dream-lg-surface="work-composer"])`, multi: true, baseScale: 20, defaultR: 18, bezelFn: (w, h) => Math.max(8, Math.min(16, Math.min(w, h) * 0.30)) },
-      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(22, Math.min(w, h) * 0.26)) },
-      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(22, Math.min(w, h) * 0.26)) },
-      { name: "writing", zone: "writing", filterId: "ds-lg-lens-writing", cssVar: "--ds-lg-lens-writing", selector: WRITING_SEL, multi: true, baseScale: 32, defaultR: 24, bezelFn: (w, h) => Math.max(14, Math.min(24, Math.min(w, h) * 0.24)) },
+      { name: "composer", zone: "composer", filterId: "ds-lg-lens-composer", cssVar: "--ds-lg-lens-filter", selector: COMPOSER_SEL, multi: true, baseScale: 22, defaultR: 26, bezelFn: (w, h) => Math.max(9, Math.min(18, Math.min(w, h) * 0.22)) },
+      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 20, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
+      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 20, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
+      { name: "preview", filterId: "ds-lg-lens-preview", cssVar: "--ds-lg-preview-lens", selector: "[data-dream-lg-optic-preview]", baseScale: 22, defaultR: 18, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
     ];
     const SHARED_FILTERS = [
-      { name: "composerShared", zone: "composer", filterId: "ds-lg-lens-composer-shared", cssVar: "--ds-lg-lens-filter", w: 320, h: 96, r: 28, bez: 22, baseScale: 36 },
-      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 220, h: 100, r: 20, bez: 18, baseScale: 32 },
-      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 160, h: 160, r: 20, bez: 18, baseScale: 22 },
-      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 160, h: 160, r: 22, bez: 18, baseScale: 26 },
+      { name: "composerShared", zone: "composer", filterId: "ds-lg-lens-composer-shared", cssVar: "--ds-lg-lens-filter", w: 320, h: 88, r: 26, bez: 15, baseScale: 22 },
+      { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 14, baseScale: 20 },
+      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 280, h: 180, r: 20, bez: 14, baseScale: 20 },
+      { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 14, baseScale: 20 },
+      { name: "attachShared", zone: "attach", filterId: "ds-lg-lens-attach-shared", cssVar: "--ds-lg-lens-attach", w: 240, h: 280, r: 22, bez: 14, baseScale: 20 },
+      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 180, h: 140, r: 20, bez: 14, baseScale: 18 },
+      { name: "settings", zone: "settings", filterId: "ds-lg-lens-settings", cssVar: "--ds-lg-lens-settings", w: 320, h: 220, r: 24, bez: 14, baseScale: 16 },
+      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 180, h: 180, r: 22, bez: 14, baseScale: 20 },
     ];
 
     const slotNodes = new Map();
@@ -1558,46 +1613,13 @@
     const snellCanvas = document.createElement("canvas");
     const snellCtx = snellCanvas.getContext("2d", { willReadFrequently: false });
 
-    const buildSnellMapDataUrl = (qw, qh, qr, qb) => {
-      const tall1D = qh > 1100;
-      const key = tall1D ? `1d:${qw}:b${qb}` : `${qw}x${qh}:r${qr}:b${qb}`;
+    const buildSnellMapDataUrl = (qw, qh, qr, qb, slice = "") => {
+      const key = `${qw}x${qh}:r${qr}:b${qb}:${slice}`;
       const hit = snellMapCache.get(key);
       if (hit) return hit;
       if (!snellCtx) return "";
       const maxDim = 224;
-      if (tall1D) {
-        const cw = Math.min(maxDim, Math.max(48, qw));
-        const ch = 1;
-        snellCanvas.width = cw;
-        snellCanvas.height = ch;
-        const imgData = snellCtx.createImageData(cw, ch);
-        const data = imgData.data;
-        const hw = cw * 0.5;
-        const sc = cw / Math.max(1, qw);
-        const bez = Math.max(3, Math.min(qb * sc, hw));
-        for (let x = 0; x < cw; x++) {
-          const d = Math.min(x + 0.5, cw - (x + 0.5));
-          const idx = x * 4;
-          if (d >= bez) {
-            data[idx] = 128; data[idx + 1] = 128; data[idx + 2] = 128; data[idx + 3] = 255;
-            continue;
-          }
-          const nx = (x + 0.5 < hw) ? -1 : 1;
-          const t = d / bez;
-          const edgeFade = Math.min(1, t / 0.14);
-          const dome = Math.pow(1 - t, 1.45);
-          const mag = dome * (0.38 + 0.62 * edgeFade) * 0.90;
-          data[idx] = Math.max(0, Math.min(255, Math.round(127.5 - nx * mag * 127.5)));
-          data[idx + 1] = 128;
-          data[idx + 2] = 128;
-          data[idx + 3] = 255;
-        }
-        snellCtx.putImageData(imgData, 0, 0);
-        const url = snellCanvas.toDataURL("image/png");
-        snellMapCache.set(key, url);
-        while (snellMapCache.size > 18) snellMapCache.delete(snellMapCache.keys().next().value);
-        return url;
-      }
+      const cap = Math.max(qr, qb) + qb + 4;
       const aspect = qw / Math.max(1, qh);
       let cw;
       let ch;
@@ -1608,18 +1630,25 @@
         ch = Math.min(maxDim, Math.max(40, qh));
         cw = Math.max(24, Math.round(ch * aspect));
       }
+      if (slice) {
+        cw = Math.min(maxDim, Math.max(32, qw));
+        ch = slice === "middle" ? 1 : Math.max(1, Math.ceil(cap * cw / qw));
+      }
       snellCanvas.width = cw;
       snellCanvas.height = ch;
       const imgData = snellCtx.createImageData(cw, ch);
       const data = imgData.data;
       const hw = cw * 0.5;
-      const hh = ch * 0.5;
       const sc = cw / Math.max(1, qw);
+      const hh = slice ? qh * sc * 0.5 : ch * 0.5;
       const cr = Math.max(2, Math.min(qr * sc, hw - 1, hh - 1));
       const bez = Math.max(3, Math.min(qb * sc, hw, hh));
 
       for (let y = 0; y < ch; y++) {
-        const py = y + 0.5 - hh;
+        const capY = (y + 0.5) * cap * sc / ch;
+        const py = slice === "top" ? capY - hh :
+          slice === "bottom" ? hh - cap * sc + capY :
+          slice === "middle" ? 0 : y + 0.5 - hh;
         const ay = Math.abs(py);
         for (let x = 0; x < cw; x++) {
           const px = x + 0.5 - hw;
@@ -1668,6 +1697,46 @@
       return url;
     };
 
+    const setMessageLensMap = (lens, w, h, radius, bezel) => {
+      const setImage = (node, url) => {
+        node.setAttribute("href", url);
+        node.setAttributeNS(XLINK_NS, "href", url);
+      };
+      if (h <= 1100) {
+        const url = buildSnellMapDataUrl(w, h, radius, bezel);
+        if (!url) return false;
+        setImage(lens.feImg, url);
+        return true;
+      }
+
+      // Separate filter subregions preserve the physical end caps without
+      // allocating a full-height displacement texture for the straight sides.
+      const cap = Math.max(radius, bezel) + bezel + 4;
+      const bands = [
+        { slice: "top", top: 0, height: cap },
+        { slice: "middle", top: cap, height: h - 2 * cap },
+        { slice: "bottom", top: h - cap, height: cap },
+      ];
+      const urls = bands.map(({ slice }) => buildSnellMapDataUrl(w, h, radius, bezel, slice));
+      if (urls.some(url => !url)) return false;
+      const merged = document.createElementNS(SVG_NS, "feMerge");
+      merged.setAttribute("result", "snellMap");
+      bands.forEach(({ slice, top, height }, index) => {
+        const image = index === 0 ? lens.feImg : lens.feImg.cloneNode(false);
+        const result = `snell-${slice}`;
+        image.setAttribute("y", `${((top / h) * 100).toFixed(3)}%`);
+        image.setAttribute("height", `${((height / h) * 100).toFixed(3)}%`);
+        image.setAttribute("result", result);
+        setImage(image, urls[index]);
+        lens.filter.insertBefore(image, lens.feDisp);
+        const entry = document.createElementNS(SVG_NS, "feMergeNode");
+        entry.setAttribute("in", result);
+        merged.appendChild(entry);
+      });
+      lens.filter.insertBefore(merged, lens.feDisp);
+      return true;
+    };
+
     for (const sf of SHARED_FILTERS) {
       const { filter, feImg, feDisp } = createDisplacementFilter(sf.filterId, sf.baseScale);
       const url = buildSnellMapDataUrl(sf.w, sf.h, sf.r, sf.bez);
@@ -1683,16 +1752,13 @@
       let preview = null;
       for (const rawEl of document.querySelectorAll(slot.selector)) {
         if (rawEl.closest("#codex-dream-skin-plugin-host")) {
-          if (rawEl.hasAttribute("data-dream-lg-menu-preview")) preview = rawEl;
+          if (rawEl.hasAttribute("data-dream-lg-optic-preview")) preview = rawEl;
           continue;
         }
         if (rawEl.closest('[data-app-shell-active-page="false"]')) continue;
         if (slot.excludeClosest && rawEl.closest(slot.excludeClosest)) continue;
-        if (slot.name === "rail" && rawEl.closest('[data-dream-lg-surface="work-composer"]') && !rawEl.matches('[data-composer-utility-rail]')) continue;
-        if (rawEl.parentElement?.closest(slot.selector) && !(slot.name === "rail" && rawEl.matches('[data-composer-utility-rail]') && rawEl.closest('[data-dream-lg-surface="work-composer"]'))) continue;
-        const el = (slot.name === "composer" && rawEl.getAttribute("data-dream-lg-surface") === "work-composer")
-          ? (rawEl.querySelector('[data-composer-body], [class*="ComposerLayoutBody"]') || rawEl)
-          : rawEl;
+        if (rawEl.parentElement?.closest(slot.selector)) continue;
+        const el = rawEl;
         const r = el.getBoundingClientRect();
         if (r.width >= 24 && r.height >= 18) {
           out.push({ el, r });
@@ -1711,6 +1777,7 @@
     };
 
     let slashOwner = null;
+    let menuTargetsDirty = true;
     const isVisibleMenuNode = (node) => node?.isConnected &&
       !node.closest(ACTIVE_PAGE_OFF) && node.getClientRects().length > 0;
     const isSlashQuery = (editor) => /(?:^|\s)\/[^\s]*$/.test(editor?.textContent || "");
@@ -1721,17 +1788,65 @@
       if (!isVisibleMenuNode(slashOwner) || !isSlashQuery(slashOwner)) slashOwner = null;
       const panels = [...document.querySelectorAll(MENU_PANEL_SEL)].filter(isVisibleMenuNode);
       for (const panel of panels) {
-        const attachSection = panel.querySelector('[data-mention-section-id="context-actions"], [data-mention-section-id="chatgpt-primary"]');
-        const commandSection = panel.querySelector('[data-mention-list-scroll-area][role="listbox"] [data-mention-section-id="commands"]');
-        const zone = hasAttach && (attachSection || panels.length === 1) ? "attach" :
-          !hasAttach && (commandSection || slashOwner) ? "slash" : null;
+        const attachSection = panel.querySelector('[data-mention-section-id="context-actions"], [data-mention-section-id="chatgpt-primary"], [data-mention-section-id*="attach"], [data-mention-section-id*="upload"]');
+        const commandSection = panel.querySelector('[data-mention-list-scroll-area][role="listbox"] [data-mention-section-id="commands"], [data-mention-section-id="commands"], [data-mention-section-id="skills"]');
+        const zone = commandSection || (!attachSection && !hasAttach && slashOwner)
+          ? "slash"
+          : (hasAttach || attachSection || panels.length >= 1) ? "attach" : null;
         const current = panel.getAttribute("data-dream-lg-menu");
-        if (zone && current !== zone) panel.setAttribute("data-dream-lg-menu", zone);
-        else if (!zone && current) panel.removeAttribute("data-dream-lg-menu");
+        if (zone === current) continue;
+        if (zone) panel.setAttribute("data-dream-lg-menu", zone);
+        else panel.removeAttribute("data-dream-lg-menu");
+        menuTargetsDirty = true;
       }
       for (const panel of document.querySelectorAll('[data-dream-lg-menu]:not([data-dream-lg-menu-preview])')) {
-        if (!panels.includes(panel)) panel.removeAttribute("data-dream-lg-menu");
+        if (panels.includes(panel)) continue;
+        panel.removeAttribute("data-dream-lg-menu");
+        menuTargetsDirty = true;
       }
+    };
+    const clearComposerOutline = (composer) => {
+      for (const name of ["--ds-lg-composer-outline-radius", "--ds-lg-composer-clip", "--ds-lg-composer-edge-mask", "--ds-lg-composer-paint-height"]) {
+        composer.style.removeProperty(name);
+      }
+    };
+    const syncWorkOutline = (composer, body, rail) => {
+      const frame = composer.getBoundingClientRect();
+      const bodyRect = body.getBoundingClientRect();
+      const railRect = rail.getBoundingClientRect();
+      if (!bodyRect.width || !bodyRect.height || !railRect.width || !railRect.height) {
+        clearComposerOutline(composer);
+        return;
+      }
+      const outline = (node, rect) => {
+        const left = rect.left - frame.left - composer.clientLeft;
+        const top = rect.top - frame.top - composer.clientTop;
+        const right = left + rect.width;
+        const bottom = top + rect.height;
+        const style = getComputedStyle(node);
+        const corner = value => value.split(/\s+/).map((part, i) => {
+          const axis = i ? rect.height : rect.width;
+          return Math.min(axis / 2, (parseFloat(part) || 0) * (part.endsWith("%") ? axis / 100 : 1));
+        });
+        const [[a, ay = a], [b, by = b], [c, cy = c], [d, dy = d]] = [
+          style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius,
+        ].map(corner);
+        return `M${left + a} ${top}H${right - b}Q${right} ${top} ${right} ${top + by}` +
+          `V${bottom - cy}Q${right} ${bottom} ${right - c} ${bottom}H${left + d}` +
+          `Q${left} ${bottom} ${left} ${bottom - dy}V${top + ay}Q${left} ${top} ${left + a} ${top}Z`;
+      };
+      const path = `${outline(body, bodyRect)} ${outline(rail, railRect)}`;
+      const clip = `path("${path}")`;
+      const paintHeight = Math.max(composer.clientHeight, bodyRect.bottom - frame.top, railRect.bottom - frame.top);
+      // Add the two native shapes before eroding the mask, so their overlap
+      // contributes to one outline rather than adding a second glass seam.
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${composer.clientWidth} ${paintHeight}">` +
+        '<filter id="rim"><feMorphology in="SourceAlpha" operator="erode" radius="2" result="inner"/>' +
+        '<feComposite in="SourceGraphic" in2="inner" operator="out"/></filter>' +
+        `<path d="${path}" fill="white" filter="url(#rim)"/></svg>`;
+      setStyleProperty(composer, "--ds-lg-composer-clip", clip);
+      setStyleProperty(composer, "--ds-lg-composer-edge-mask", `url("data:image/svg+xml,${encodeURIComponent(svg)}")`);
+      setStyleProperty(composer, "--ds-lg-composer-paint-height", `${paintHeight}px`);
     };
     const syncSurfaceMarkers = () => {
       for (const rootEl of document.querySelectorAll('[class*="ComposerLayoutRoot"][data-composer-utility-bar-variant="home"], [data-dream-lg-surface="work-composer"]')) {
@@ -1742,6 +1857,29 @@
           restoreComposerBorders(rootEl);
         } else if (!isWork && hasWork) {
           rootEl.removeAttribute("data-dream-lg-surface");
+        }
+      }
+      for (const composer of document.querySelectorAll(COMPOSER_SEL)) {
+        const outer = !composer.parentElement?.closest(COMPOSER_SEL) && !composer.closest(ACTIVE_PAGE_OFF);
+        composer.toggleAttribute("data-dream-lg-composer", outer);
+        if (!outer) {
+          composer.removeAttribute("data-dream-lg-composer-static");
+          clearComposerOutline(composer);
+          continue;
+        }
+        const style = getComputedStyle(composer);
+        if (style.position === "static") composer.setAttribute("data-dream-lg-composer-static", "");
+        const body = isWorkComposerNode(composer) && composer.querySelector('[data-composer-body]');
+        const rail = body && composer.querySelector('[data-composer-utility-rail]');
+        if (rail) {
+          const bodyStyle = getComputedStyle(body);
+          const railStyle = getComputedStyle(rail);
+          const [top, bottom] = body.getBoundingClientRect().top <= rail.getBoundingClientRect().top
+            ? [bodyStyle, railStyle] : [railStyle, bodyStyle];
+          setStyleProperty(composer, "--ds-lg-composer-outline-radius", [top.borderTopLeftRadius, top.borderTopRightRadius, bottom.borderBottomRightRadius, bottom.borderBottomLeftRadius].map(radius => radius.split(" ")[0]).join(" "));
+          syncWorkOutline(composer, body, rail);
+        } else {
+          clearComposerOutline(composer);
         }
       }
       for (const rail of document.querySelectorAll('[data-composer-rail], [class*="rail-"][class*="attached-"]')) {
@@ -1774,6 +1912,7 @@
         const card = h.parentElement;
         if (card && card.getAttribute("data-dream-lg-surface") !== "turn-diff") {
           card.setAttribute("data-dream-lg-surface", "turn-diff");
+          syncBubbleNodes(card);
         }
       }
     };
@@ -1802,10 +1941,13 @@
 
       for (const slot of LENS_SLOTS) {
         const entry = slotNodes.get(slot.name);
-        const zp = resolveLgZone(slot.zone);
+        const updateMenu = menuTargetsDirty && (slot.zone === "slash" || slot.zone === "attach");
+        if (measure || updateMenu) entry.targets = pickOutermostVisibleList(slot);
+        const targets = entry.targets;
+        const zone = slot.zone ?? targets[0]?.el.getAttribute("data-dream-lg-optic-preview");
+        const zp = resolveLgZone(zone);
         const mult = Math.max(0, zp.refractScale / 100);
         const enabled = mult > 0.02;
-        const targets = measure ? (entry.targets = pickOutermostVisibleList(slot)) : entry.targets;
         const nextSet = new Set(targets.map((t) => t.el));
         for (const prevEl of entry.activeEls) {
           if (!nextSet.has(prevEl)) {
@@ -1827,9 +1969,10 @@
         const primary = targets[0];
         const qw = Math.max(32, Math.round(primary.r.width / 8) * 8);
         const qh = Math.max(24, Math.round(primary.r.height / 8) * 8);
-        const qr = Math.max(4, Math.round(getRadiusPx(primary.el, slot.defaultR)));
+        const radiusStyle = slot.name === "composer" && primary.el.style.getPropertyValue("--ds-lg-composer-outline-radius");
+        const qr = Math.max(4, Math.round(parseFloat(radiusStyle) || getRadiusPx(primary.el, slot.defaultR)));
         const qb = Math.round(slot.bezelFn(qw, qh));
-        const gKey = qh > 1100 ? `1d:${qw}:b${qb}` : `${qw}x${qh}:r${qr}:b${qb}`;
+        const gKey = `${qw}x${qh}:r${qr}:b${qb}`;
         if (entry.lastKey !== gKey) {
           const url = buildSnellMapDataUrl(qw, qh, qr, qb);
           if (url) {
@@ -1849,49 +1992,76 @@
           if (el.style.getPropertyValue(slot.cssVar) !== filterVal) el.style.setProperty(slot.cssVar, filterVal);
         }
       }
+      menuTargetsDirty = false;
     };
 
     const visibleBubbles = new Set();
     const watchedBubbles = new Set();
     const bubbleLenses = new Map();
+    const messageGeometry = new WeakMap();
     let bubbleLensSequence = 0;
     let bubbleRaf = 0;
-    let lensRimState = "";
+    let messageRefractionState = "";
+    const getMessageRefraction = () => ({
+      bubble: Math.max(0, resolveLgZone("bubble").refractScale / 100),
+      writing: Math.max(0, resolveLgZone("writing").refractScale / 100),
+    });
     const releaseBubbleLens = (el) => {
       el.style.removeProperty("--ds-lg-lens-bubble");
       el.removeAttribute("data-dream-lg-bubble-lens");
     };
     const syncBubbleLenses = () => {
       bubbleRaf = 0;
-      const mult = Math.max(0, resolveLgZone("writing").refractScale / 100);
+      const fractions = getMessageRefraction();
       const activeKeys = new Set();
       const pending = [];
-      for (const el of visibleBubbles) {
-        if (!el.isConnected || el.closest(ACTIVE_PAGE_OFF) || mult <= .02) {
+      const vh = window.innerHeight || 900;
+      for (const el of watchedBubbles) {
+        if (!el.isConnected || el.closest(ACTIVE_PAGE_OFF)) {
+          visibleBubbles.delete(el);
           releaseBubbleLens(el);
           continue;
         }
         const rect = el.getBoundingClientRect();
-        if (rect.width < 24 || rect.height < 18) continue;
-        const w = Math.max(32, Math.round(rect.width / 8) * 8);
-        const h = Math.max(24, Math.round(rect.height / 8) * 8);
-        const radius = Math.round(getRadiusPx(el, 20));
-        const bezel = Math.max(7, Math.min(17, Math.round(Math.min(w, h) * .22)));
-        const key = `${w}/${h > 1100 ? "tall" : h}/${radius}/${bezel}`;
-        activeKeys.add(key);
-        pending.push({ el, w, h, radius, bezel, key });
+        if (rect.width >= 24 && rect.height >= 18 && rect.bottom > -256 && rect.top < vh + 256) {
+          visibleBubbles.add(el);
+          resizeObs?.observe(el);
+        }
       }
-      for (const { el, w, h, radius, bezel, key } of pending) {
+      for (const el of visibleBubbles) {
+        const zone = el.hasAttribute("data-dream-lg-output-card") ? "writing" : "bubble";
+        const mult = fractions[zone];
+        if (!el.isConnected || el.parentElement?.closest(MESSAGE_LENS_SEL) || el.closest(ACTIVE_PAGE_OFF) || mult <= .02) {
+          releaseBubbleLens(el);
+          continue;
+        }
+        let geometry = messageGeometry.get(el);
+        if (!geometry) {
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 24 || rect.height < 18) continue;
+          const w = Math.max(32, Math.round(rect.width / 8) * 8);
+          const h = Math.max(24, Math.round(rect.height / 8) * 8);
+          const radius = Math.round(getRadiusPx(el, 20));
+          const bezel = Math.max(8, Math.min(16, Math.round(Math.min(w, h) * .20)));
+          geometry = { w, h, radius, bezel, key: `${w}/${h}/${radius}/${bezel}` };
+          messageGeometry.set(el, geometry);
+        }
+        const key = zone + "/" + geometry.key;
+        activeKeys.add(key);
+        pending.push({ el, ...geometry, key, mult });
+      }
+      for (const { el, w, h, radius, bezel, key, mult } of pending) {
         let lens = bubbleLenses.get(key);
         if (!lens) {
-          const map = buildSnellMapDataUrl(w, h, radius, bezel);
-          if (!map) continue;
           const id = `ds-lg-bubble-${++bubbleLensSequence}`;
-          lens = { id, ...createDisplacementFilter(id, 34 * mult) };
-          lens.feImg.setAttribute("href", map);
+          lens = { id, ...createDisplacementFilter(id, 20 * mult) };
+          if (!setMessageLensMap(lens, w, h, radius, bezel)) {
+            lens.filter.remove();
+            continue;
+          }
           bubbleLenses.set(key, lens);
         }
-        const scale = (34 * mult).toFixed(2);
+        const scale = (20 * mult).toFixed(2);
         if (lens.feDisp.getAttribute("scale") !== scale) lens.feDisp.setAttribute("scale", scale);
         const value = `url("#${lens.id}")`;
         if (el.style.getPropertyValue("--ds-lg-lens-bubble") !== value) {
@@ -1904,7 +2074,7 @@
         lens.filter.remove();
         bubbleLenses.delete(key);
       }
-      lensRimState = String(mult);
+      messageRefractionState = JSON.stringify(fractions);
     };
     const queueBubbleLenses = () => {
       if (!disposed && !bubbleRaf) bubbleRaf = requestAnimationFrame(syncBubbleLenses);
@@ -1916,6 +2086,7 @@
           resizeObs?.observe(target);
         } else {
           visibleBubbles.delete(target);
+          messageGeometry.delete(target);
           resizeObs?.unobserve(target);
           releaseBubbleLens(target);
         }
@@ -1923,13 +2094,18 @@
       queueBubbleLenses();
     }, { rootMargin: "256px" }) : null;
     const syncBubbleNodes = (scope = document) => {
-      const nodes = scope.matches?.(BUBBLE_SEL) ? [scope] : scope.querySelectorAll?.(BUBBLE_SEL) || [];
+      const nodes = scope.matches?.(MESSAGE_LENS_SEL) ? [scope] : scope.querySelectorAll?.(MESSAGE_LENS_SEL) || [];
       for (const node of nodes) {
-        if (watchedBubbles.has(node) || node.parentElement?.closest(BUBBLE_SEL)) continue;
+        if (watchedBubbles.has(node) || node.parentElement?.closest(MESSAGE_LENS_SEL)) continue;
         watchedBubbles.add(node);
+        if (node.matches(OUTPUT_SURFACE_SEL)) node.setAttribute("data-dream-lg-output-card", "");
+        else node.setAttribute("data-dream-lg-user-bubble", "1");
         if (bubbleIntersection) bubbleIntersection.observe(node);
         else visibleBubbles.add(node);
       }
+      if (!bubbleIntersection) queueBubbleLenses();
+    };
+    const pruneBubbleNodes = () => {
       for (const node of watchedBubbles) {
         if (node.isConnected) continue;
         bubbleIntersection?.unobserve(node);
@@ -1937,14 +2113,13 @@
         watchedBubbles.delete(node);
         visibleBubbles.delete(node);
       }
-      if (!bubbleIntersection) queueBubbleLenses();
     };
 
     // === Tier 2: WebGL2 Static Optical Glass Engine v2 (White-Neutrality + Async toBlob) ===
     const GPU_TARGETS = [
-      { kind: "header", selector: '[data-ds-part="header"][data-app-shell-header-edge-scroll]', bezel: 9, scale: 12, blurLod: 0.55, defaultR: 0, tintAlpha: 0.09 },
-      { kind: "sidebar", selector: 'aside.app-shell-left-panel, [data-ds-part="sidebar"]', bezel: 27, scale: 46, blurLod: 0.18, defaultR: 24, tintAlpha: 0.055 },
-      { kind: "homeCard", selector: '[role="main"]:has([data-testid="home-icon"]) .group\\/home-suggestions button, .group\\/project-selector > button, [data-ds-part="home-hero"] button', bezel: 16, scale: 26, blurLod: 0.12, defaultR: 20, tintAlpha: 0.048 },
+      { kind: "header", selector: '[data-ds-part="header"][data-app-shell-header-edge-scroll]', bezel: 9, scale: 12, blurLod: 0.45, defaultR: 0, tintAlpha: 0.07 },
+      { kind: "sidebar", selector: 'aside.app-shell-left-panel, [data-ds-part="sidebar"]', bezel: 24, scale: 36, blurLod: 0.14, defaultR: 24, tintAlpha: 0.042 },
+      { kind: "homeCard", selector: '[role="main"]:has([data-testid="home-icon"]) .group\\/home-suggestions button, .group\\/project-selector > button, [data-ds-part="home-hero"] button', bezel: 16, scale: 26, blurLod: 0.10, defaultR: 20, tintAlpha: 0.042 },
     ];
     const allBlobUrls = new Set();
     const activeTileUrls = new Map();
@@ -2250,6 +2425,8 @@ void main() {
         syncSurfaceMarkers();
         syncComposerMenuMarkers();
         syncSvgLenses();
+        syncBubbleNodes();
+        queueBubbleLenses();
         refreshGpuTiles();
         observeLensNodes();
       });
@@ -2527,16 +2704,11 @@ void main() {
 
     let activePress = null;
     let hoveredCard = null;
-    let hoverPairRoot = null;
     let hoveredTarget = null;
 
     const clearHoverCard = () => {
       if (hoveredCard?.isConnected) hoveredCard.removeAttribute("data-dream-lg-hover");
-      if (hoverPairRoot?.isConnected) {
-        hoverPairRoot.querySelectorAll("[data-dream-lg-pair-active]").forEach((n) => n.removeAttribute("data-dream-lg-pair-active"));
-      }
       hoveredCard = null;
-      hoverPairRoot = null;
       hoveredTarget = null;
       hoveredRect = null;
     };
@@ -2549,13 +2721,6 @@ void main() {
         hoveredCard = card;
         if (card) {
           card.setAttribute("data-dream-lg-hover", "1");
-          if (card.matches?.(COMPOSER_SEL) || card.matches?.(WORK_BODY_SEL) || card.matches?.(RAIL_SEL)) {
-            const pairWrap = card.closest?.('[data-dream-lg-surface="work-composer"], [data-codex-composer-root]') || card.parentElement;
-            if (pairWrap) {
-              hoverPairRoot = pairWrap;
-              pairWrap.querySelectorAll(`${COMPOSER_SEL}, ${WORK_BODY_SEL}, ${RAIL_SEL}`).forEach((n) => n.setAttribute("data-dream-lg-pair-active", "1"));
-            }
-          }
         }
       }
       const btn = e.target?.closest?.(INTERACTIVE_SEL) || null;
@@ -2637,30 +2802,53 @@ void main() {
       }
     };
     const resizeObs = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => {
+      for (const { target } of entries) messageGeometry.delete(target);
       if (entries.some(({ target }) => visibleBubbles.has(target))) queueBubbleLenses();
       if (entries.some(({ target }) => observedResizeNodes.has(target))) refreshAllOptics();
     }) : null;
 
     let busyStopTimer = 0;
     let settledTimer = 0;
+    let settledFlashTimer = 0;
     let runningSurface = null;
     let runningRim = null;
+    const findRunningComposer = () => {
+      const stopButtons = document.querySelectorAll(
+        `:is([data-codex-composer-root], ${COMPOSER_SEL}, [data-dream-lg-surface="thread-tray"]) :is(button[aria-label*="停止"], button[aria-label*="取消"], button[aria-label*="中断"], button[aria-label*="暂停"], button[aria-label="引导"], button[aria-label*="Steer" i], button[aria-label*="Stop" i], button[aria-label*="Cancel" i], button[aria-label*="Interrupt" i], button[aria-label*="Pause" i], button[data-testid*="stop"], button[data-testid="composer-stop-button"])`
+      );
+      const isVisibleCtrl = (el) => el && !el.matches(':disabled, [aria-disabled="true"]') &&
+        !el.closest(ACTIVE_PAGE_OFF) && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
+      const control = Array.from(stopButtons).find((button) =>
+        isVisibleCtrl(button) && !button.closest('[data-composer-rail]:not([data-dream-lg-goal-rail])')
+      );
+      if (control) {
+        const directShell = control.closest('[data-dream-lg-composer]') || control.closest(COMPOSER_SEL);
+        if (directShell && isVisibleMenuNode(directShell)) return directShell;
+        const hostShell = control.closest('[data-codex-composer-root], [data-dream-lg-surface="thread-tray"], main')?.querySelector('[data-dream-lg-composer]');
+        if (hostShell && isVisibleMenuNode(hostShell)) return hostShell;
+      }
+      const activeGoalRail = [...document.querySelectorAll('[data-dream-lg-goal-rail]')].find((rail) =>
+        isVisibleMenuNode(rail) && Boolean(rail.querySelector('button:is([aria-label*="暂停"], [aria-label*="停止"], [aria-label*="Pause" i], [aria-label*="Stop" i]), [role="progressbar"], .animate-spin, [aria-busy="true"]'))
+      );
+      if (activeGoalRail) {
+        const goalHost = activeGoalRail.closest('[data-codex-composer-root], [data-dream-lg-surface="rail-host"], main');
+        const goalComposer = goalHost?.querySelector('[data-dream-lg-composer]');
+        if (goalComposer && isVisibleMenuNode(goalComposer)) return goalComposer;
+      }
+      const runningTurn = [...document.querySelectorAll('main :is([data-message-author-role="assistant"], [data-local-conversation-final-assistant])[aria-busy="true"], main :is([data-streaming="true"], [data-is-streaming="true"], [data-testid*="streaming"], [data-turn-status="in_progress"], [data-status="in_progress"], [data-agent-running="true"], [data-codex-turn-running="true"])')]
+        .some((node) => !node.closest(ACTIVE_PAGE_OFF) && node.getClientRects().length > 0);
+      return runningTurn ? [...document.querySelectorAll('[data-dream-lg-composer]')].find(isVisibleMenuNode) : null;
+    };
     const syncBusyState = () => {
       if (disposed || document.hidden) return;
-      const stopButtons = document.querySelectorAll(
-        `:is([data-codex-composer-root], ${COMPOSER_SEL}) :is(button[aria-label="停止"], button[aria-label="停止生成"], button[aria-label="引导"], button[aria-label="Steer" i], button[aria-label="Stop" i], button[aria-label="Stop generating" i], button[data-testid="stop-button"])`
-      );
-      const control = Array.from(stopButtons).find(button =>
-        !button.matches(':disabled, [aria-disabled="true"]') &&
-        !button.closest(`${ACTIVE_PAGE_OFF}, [data-composer-rail]`) &&
-        button.getClientRects().length && getComputedStyle(button).visibility === "visible"
-      );
-      const shell = control?.closest(COMPOSER_SEL);
+      const shell = findRunningComposer();
       if (shell) {
         clearTimeout(busyStopTimer);
         clearTimeout(settledTimer);
+        clearTimeout(settledFlashTimer);
         busyStopTimer = 0;
-        const surface = isWorkComposerNode(shell) ? shell.querySelector('[data-composer-body]') || shell : shell;
+        root.removeAttribute("data-dream-lg-settled");
+        const surface = shell;
         if (runningSurface !== surface) {
           runningSurface?.removeAttribute("data-dream-lg-running");
           runningRim?.remove();
@@ -2675,9 +2863,16 @@ void main() {
       } else if (runningSurface?.getAttribute("data-dream-lg-running") === "active" && !busyStopTimer) {
         busyStopTimer = setTimeout(() => {
           busyStopTimer = 0;
+          if (findRunningComposer()) {
+            syncBusyState();
+            return;
+          }
           const surface = runningSurface;
           surface?.setAttribute("data-dream-lg-running", "fade");
           root.removeAttribute("data-dream-lg-busy");
+          root.setAttribute("data-dream-lg-settled", "1");
+          clearTimeout(settledFlashTimer);
+          settledFlashTimer = setTimeout(() => root.removeAttribute("data-dream-lg-settled"), 740);
           settledTimer = setTimeout(() => {
             surface?.removeAttribute("data-dream-lg-running");
             runningRim?.remove();
@@ -2688,14 +2883,88 @@ void main() {
       }
     };
     const stopFallback = setInterval(() => {
-      if (runningSurface || root.hasAttribute("data-dream-lg-busy")) syncBusyState();
-    }, 1200);
+      if (!document.hidden) syncBusyState();
+    }, 650);
     document.addEventListener("visibilitychange", syncBusyState);
+
+    // Some Windows builds position a native tooltip's child against a
+    // zero-sized top-layer host instead of the sidebar row.
+    const SIDEBAR_PREVIEW = '[role="dialog"][popover="hint"] .card-wbKLhh[data-placement="inline-end-start"], [role="dialog"][popover="hint"].card-wbKLhh[data-placement="inline-end-start"]';
+    let relocatedPreview = null;
+    let previewFrame = 0;
+    const clearPreviewPosition = () => {
+      previewSizeObserver?.disconnect();
+      const card = relocatedPreview?.card;
+      card?.removeAttribute("data-dream-lg-sidebar-preview-positioned");
+      card?.style.removeProperty("--ds-sidebar-preview-x");
+      card?.style.removeProperty("--ds-sidebar-preview-y");
+      relocatedPreview = null;
+    };
+    const positionSidebarPreview = (card, anchor, sidebar) => {
+      const row = anchor.getBoundingClientRect();
+      const side = sidebar.getBoundingClientRect();
+      const box = card.getBoundingClientRect();
+      const right = side.right + 8;
+      const x = Math.max(8, Math.min(right, innerWidth - box.width - 8));
+      const bottom = Math.max(8, innerHeight - box.height - 8);
+      const y = Math.max(Math.min(side.top + 8, bottom), Math.min(row.top, bottom));
+      setStyleProperty(card, "--ds-sidebar-preview-x", `${x}px`);
+      setStyleProperty(card, "--ds-sidebar-preview-y", `${y}px`);
+      card.setAttribute("data-dream-lg-sidebar-preview-positioned", "");
+    };
+    const onSidebarPreviewToggle = (event) => {
+      const host = event.target;
+      if (!host?.matches?.('[role="dialog"][popover="hint"]')) return;
+      if (event.newState === "closed") {
+        if (relocatedPreview?.host === host) clearPreviewPosition();
+        return;
+      }
+      if (previewFrame) cancelAnimationFrame(previewFrame);
+      const checkPlacement = () => {
+        if (!host.matches(":popover-open")) return;
+        const card = host.matches(SIDEBAR_PREVIEW) ? host : host.querySelector(SIDEBAR_PREVIEW);
+        const sidebar = document.querySelector("aside.app-shell-left-panel");
+        if (!card || !sidebar) return;
+        const name = card.style.positionAnchor;
+        const anchor = Array.from(sidebar.querySelectorAll('[interestfor], [style*="anchor-name"]')).find(
+          el => (host.id && el.getAttribute("interestfor") === host.id) || (name && el.style.anchorName === name)
+        );
+        if (!anchor) return;
+        const box = card.getBoundingClientRect();
+        const side = sidebar.getBoundingClientRect();
+        if (!box.width) return false;
+        if (box.left >= side.right - 4 && box.top >= side.top - 4 &&
+            box.right <= innerWidth && box.bottom <= innerHeight) return true;
+        clearPreviewPosition();
+        relocatedPreview = { host, card, anchor, sidebar };
+        positionSidebarPreview(card, anchor, sidebar);
+        previewSizeObserver?.observe(card);
+        return true;
+      };
+      if (checkPlacement() === false) {
+        previewFrame = requestAnimationFrame(() => {
+          previewFrame = 0;
+          checkPlacement();
+        });
+      }
+    };
+    const followSidebarPreview = () => {
+      if (!relocatedPreview) return;
+      const { host, card, anchor, sidebar } = relocatedPreview;
+      if (!anchor.isConnected || !host.matches(":popover-open")) clearPreviewPosition();
+      else positionSidebarPreview(card, anchor, sidebar);
+    };
+    const previewSizeObserver = typeof ResizeObserver === "function"
+      ? new ResizeObserver(followSidebarPreview) : null;
+    document.addEventListener("toggle", onSidebarPreviewToggle, true);
+    document.addEventListener("scroll", followSidebarPreview, { capture: true, passive: true });
+    window.addEventListener("resize", followSidebarPreview);
 
     const domObs = new MutationObserver((records) => {
       let layoutChanged = false;
       let controlsChanged = false;
       let menuChanged = false;
+      let messagesRemoved = false;
       for (const rec of records) {
         const target = rec.target;
         if (target.closest?.("#codex-dream-skin-plugin-host, #ds-lg-svg-defs, #ds-lg-fx-canvas, [contenteditable='true']")) continue;
@@ -2703,19 +2972,25 @@ void main() {
         if (rec.type === "attributes") {
           const track = target.closest?.('[role="group"], [role="tablist"], [role="radiogroup"]');
           if (track && activeSegTracks.has(track)) syncSegmentedTrack(track, true);
-          if (target.closest?.('[data-codex-composer-root]')) controlsChanged = true;
-          if (rec.attributeName === "aria-expanded") layoutChanged = true;
+          if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) controlsChanged = true;
+          if (rec.attributeName === "aria-busy" || rec.attributeName === "data-streaming" || rec.attributeName === "data-is-streaming" || rec.attributeName === "data-status" || rec.attributeName === "data-turn-status") controlsChanged = true;
+          if (rec.attributeName === "aria-expanded" || rec.attributeName === "data-composer-utility-bar-variant" || rec.attributeName === "data-app-shell-active-page" || rec.attributeName === "inert") layoutChanged = true;
           continue;
         }
-        if (target.closest?.('[data-codex-composer-root]')) controlsChanged = true;
+        if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) controlsChanged = true;
         for (const n of [...rec.addedNodes, ...rec.removedNodes]) {
           if (n.nodeType !== 1 || n.matches("#ds-lg-svg-defs, #ds-lg-fx-canvas, #codex-dream-skin-plugin-host")) continue;
           if (!n.matches(OPTICS_STRUCTURAL_SEL) && !n.querySelector(OPTICS_STRUCTURAL_SEL)) continue;
           layoutChanged = true;
           if (n.isConnected) syncBubbleNodes(n);
+          else if (n.matches(MESSAGE_LENS_SEL) || n.querySelector(MESSAGE_LENS_SEL)) messagesRemoved = true;
           if (n.matches(MENU_OVERLAY_SEL) || n.querySelector(MENU_OVERLAY_SEL)) menuChanged = true;
-          if (n.querySelector('[data-codex-composer-root]')) controlsChanged = true;
+          if (n.matches(COMPOSER_SEL) || n.querySelector(COMPOSER_SEL)) controlsChanged = true;
         }
+      }
+      if (messagesRemoved) {
+        pruneBubbleNodes();
+        queueBubbleLenses();
       }
       if (controlsChanged) {
         syncBusyState();
@@ -2731,10 +3006,14 @@ void main() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-selected", "aria-checked", "aria-pressed", "aria-label", "aria-expanded", "data-state"],
+      attributeFilter: ["aria-selected", "aria-checked", "aria-pressed", "aria-label", "aria-expanded", "aria-busy", "aria-disabled", "disabled", "data-composer-utility-bar-variant", "data-state", "data-app-shell-active-page", "inert", "data-streaming", "data-is-streaming", "data-status", "data-turn-status"],
     });
 
+    syncSurfaceMarkers();
+    syncComposerMenuMarkers();
+    syncSvgLenses();
     syncBubbleNodes();
+    syncBubbleLenses();
     rescanSegTracks();
     syncBusyState();
     refreshAllOptics();
@@ -2747,7 +3026,7 @@ void main() {
       liteMotion = flags.lite;
       root.setAttribute("data-dream-lg-motion", reducedMotion ? "reduced" : (liteMotion ? "lite" : "full"));
       syncSvgLenses(false);
-      if (lensRimState !== String(Math.max(0, resolveLgZone("writing").refractScale / 100))) queueBubbleLenses();
+      if (messageRefractionState !== JSON.stringify(getMessageRefraction())) queueBubbleLenses();
       const nextTileTuneSignature = JSON.stringify([resolveLgZone("sidebar"), resolveLgZone("cards")]);
       if (nextTileTuneSignature !== tileTuneSignature) {
         tileTuneSignature = nextTileTuneSignature;
@@ -2769,16 +3048,31 @@ void main() {
       cancelAnimationFrame(bubbleRaf);
       clearTimeout(busyStopTimer);
       clearTimeout(settledTimer);
+      clearTimeout(settledFlashTimer);
+      root.removeAttribute("data-dream-lg-settled");
+      root.removeAttribute("data-dream-lg-palette");
       runningSurface?.removeAttribute("data-dream-lg-running");
       runningRim?.remove();
       document.removeEventListener("visibilitychange", syncBusyState);
+      document.removeEventListener("toggle", onSidebarPreviewToggle, true);
+      document.removeEventListener("scroll", followSidebarPreview, true);
+      window.removeEventListener("resize", followSidebarPreview);
+      if (previewFrame) cancelAnimationFrame(previewFrame);
+      clearPreviewPosition();
       document.removeEventListener("input", onMenuInput);
       bubbleIntersection?.disconnect();
-      for (const node of watchedBubbles) releaseBubbleLens(node);
-      for (const node of document.querySelectorAll("[data-dream-lg-menu], [data-dream-lg-goal-rail], [data-dream-lg-goal-item]")) {
+      for (const node of watchedBubbles) {
+        releaseBubbleLens(node);
+        node.removeAttribute("data-dream-lg-output-card");
+        node.removeAttribute("data-dream-lg-user-bubble");
+      }
+      for (const node of document.querySelectorAll("[data-dream-lg-menu], [data-dream-lg-goal-rail], [data-dream-lg-goal-item], [data-dream-lg-composer]")) {
         node.removeAttribute("data-dream-lg-menu");
         node.removeAttribute("data-dream-lg-goal-rail");
         node.removeAttribute("data-dream-lg-goal-item");
+        node.removeAttribute("data-dream-lg-composer");
+        node.removeAttribute("data-dream-lg-composer-static");
+        clearComposerOutline(node);
         node.style.removeProperty("--ds-lg-lens-attach");
       }
       clearTimeout(liveParamDebounce);
@@ -2818,15 +3112,17 @@ void main() {
   } catch (e) {}
 
   // === Live Optical Parameters Engine (0ms rAF + Multi-Zone updates across all themes) ===
-  const LIQUID_ZONES = ["composer", "slash", "attach", "writing", "sidebar", "cards", "popover"];
+  const LIQUID_ZONES = ["composer", "slash", "attach", "bubble", "writing", "sidebar", "settings", "cards", "popover"];
   const ZONE_OPTICS = {
-    composer: { hi: 0.10, mid: 0.025, lo: 0.065, blur: 1.1, rim: 0.15, darkHi: 0.11, darkMid: 0.18, darkLo: 0.24, darkRim: 0.22 },
-    slash:    { hi: 0.63, mid: 0.440, lo: 0.540, blur: 13, rim: 0.18, darkHi: 0.32, darkMid: 0.44, darkLo: 0.50, darkRim: 0.26, darkTintPopover: true },
-    attach:   { hi: 0.72, mid: 0.560, lo: 0.630, blur: 14, rim: 0.18, darkHi: 0.32, darkMid: 0.44, darkLo: 0.50, darkRim: 0.26, darkTintPopover: true },
-    writing:  { hi: 0.24, mid: 0.070, lo: 0.150, blur: 5.0, rim: 0.16, darkHi: 0.11, darkMid: 0.24, darkLo: 0.30, darkRim: 0.24 },
-    sidebar:  { hi: 0.22, mid: 0.080, lo: 0.140, blur: 4.0, rim: 0.15, darkHi: 0.11, darkMid: 0.20, darkLo: 0.24, darkRim: 0.22 },
-    cards:    { hi: 0.22, mid: 0.070, lo: 0.140, blur: 5.0, rim: 0.15, darkHi: 0.11, darkMid: 0.20, darkLo: 0.24, darkRim: 0.22 },
-    popover:  { hi: 0.48, mid: 0.280, lo: 0.380, blur: 10.0, rim: 0.16, darkHi: 0.64, darkMid: 0.58, darkLo: 0.54, darkRim: 0.24, darkTintPopover: true },
+    composer: { hi: 0.11, mid: 0.025, lo: 0.070, blur: 1.1, rim: 0.15, darkHi: 0.11, darkMid: 0.18, darkLo: 0.24, darkRim: 0.22 },
+    slash:    { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.17, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
+    attach:   { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.17, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
+    bubble:   { hi: 0.18, mid: 0.055, lo: 0.120, blur: 1.4, rim: 0.16, darkHi: 0.12, darkMid: 0.20, darkLo: 0.28, darkRim: 0.24 },
+    settings: { hi: 0.34, mid: 0.180, lo: 0.260, blur: 7.0, rim: 0.18, darkHi: 0.24, darkMid: 0.34, darkLo: 0.42, darkRim: 0.24 },
+    writing:  { hi: 0.24, mid: 0.075, lo: 0.155, blur: 3.2, rim: 0.16, darkHi: 0.12, darkMid: 0.22, darkLo: 0.30, darkRim: 0.24 },
+    sidebar:  { hi: 0.18, mid: 0.060, lo: 0.115, blur: 3.2, rim: 0.15, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
+    cards:    { hi: 0.20, mid: 0.065, lo: 0.130, blur: 3.6, rim: 0.15, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
+    popover:  { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.16, darkHi: 0.52, darkMid: 0.46, darkLo: 0.42, darkRim: 0.24, darkTintPopover: true },
   };
   const normalizeClientLiveParams = (raw = {}) => {
     const num = (v, min, max, d) => {
@@ -2911,25 +3207,27 @@ void main() {
       const cfg = ZONE_OPTICS[z];
       const zp = resolveZoneEffective(p, z);
       const zOp = Math.max(0.14, Math.min(2.8, (112 - zp.transparency) / 32));
-      setStyleProperty(root, `--ds-lg-z-${z}-hi`, clampA(cfg.hi * zOp));
-      setStyleProperty(root, `--ds-lg-z-${z}-mid`, clampA(cfg.mid * zOp, 0.005));
-      setStyleProperty(root, `--ds-lg-z-${z}-lo`, clampA(cfg.lo * zOp));
+      const backing = cfg.backing ?? 0;
+      const surfaceAlpha = (alpha) => backing + (1 - backing) * alpha * zOp;
+      setStyleProperty(root, `--ds-lg-z-${z}-hi`, clampA(surfaceAlpha(cfg.hi)));
+      setStyleProperty(root, `--ds-lg-z-${z}-mid`, clampA(surfaceAlpha(cfg.mid), 0.005));
+      setStyleProperty(root, `--ds-lg-z-${z}-lo`, clampA(surfaceAlpha(cfg.lo)));
       setStyleProperty(root, `--ds-lg-z-${z}-blur`, `${Math.max(0, cfg.blur * (zp.blurScale / 100)).toFixed(2)}px`);
       const baseRim = curShell === "dark" ? cfg.darkRim : cfg.rim;
-      setStyleProperty(root, `--ds-lg-z-${z}-rim-a`, clampA(baseRim * Math.max(0.20, zp.rimIntensity / 100), 0.03, 0.88));
+      setStyleProperty(root, `--ds-lg-z-${z}-rim-a`, clampA(baseRim * zp.rimIntensity / 100, 0, 0.88));
       if (curShell === "dark") {
-        if (zp.transparency === 80) {
+        if (zp.transparency === 80 && !backing) {
           root.style.removeProperty(`--ds-lg-z-${z}-dark-hi`);
           root.style.removeProperty(`--ds-lg-z-${z}-dark-mid`);
           root.style.removeProperty(`--ds-lg-z-${z}-dark-lo`);
         } else if (cfg.darkTintPopover) {
           setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, `rgb(28 35 52 / ${clampA(cfg.darkHi * zOp)})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, `rgb(20 26 40 / ${clampA(cfg.darkMid * zOp)})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, `rgb(14 18 28 / ${clampA(cfg.darkLo * zOp)})`);
+          setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, `rgb(20 26 40 / ${clampA(surfaceAlpha(cfg.darkMid))})`);
+          setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, `rgb(14 18 28 / ${clampA(surfaceAlpha(cfg.darkLo))})`);
         } else {
           setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, `rgb(255 255 255 / ${clampA(cfg.darkHi * Math.max(0.35, zOp))})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, `rgb(14 18 28 / ${clampA(cfg.darkMid * zOp)})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, `rgb(16 22 36 / ${clampA(cfg.darkLo * zOp)})`);
+          setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, `rgb(14 18 28 / ${clampA(surfaceAlpha(cfg.darkMid))})`);
+          setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, `rgb(16 22 36 / ${clampA(surfaceAlpha(cfg.darkLo))})`);
         }
       } else {
         root.style.removeProperty(`--ds-lg-z-${z}-dark-hi`);
@@ -3054,6 +3352,11 @@ void main() {
     }
     return true;
   };
+  if (Array.isArray(window.__dsEarlyOptics)) {
+    const pending = window.__dsEarlyOptics;
+    delete window.__dsEarlyOptics;
+    window[STATE_KEY].applyOptics(...pending);
+  }
 
 
   // === Persistent Shadow DOM Floating Crystal Studio Plugin v2 (#codex-dream-skin-plugin-host) ===
@@ -3063,6 +3366,18 @@ void main() {
     if (window.__dsPluginRuntime && window.__dsPluginRuntime.studioKey !== studioKey) {
       try { window.__dsPluginTeardown?.(); } catch {}
     }
+    const ZONE_DETAILS = {
+      global: ["全局默认", "为还没有独立设置的区域提供默认值。"],
+      composer: ["消息输入框", "改变底部可以打字和发送的玻璃本体。它也包括首页同类输入框。"],
+      slash: ["斜杠 / 菜单", "改变在输入框键入 / 后打开的命令列表。"],
+      attach: ["加号 + 菜单", "改变输入框左下角 + 打开的添加文件与上下文菜单。"],
+      bubble: ["发送气泡", "改变你发出去的消息气泡。"],
+      writing: ["输出卡", "改变可复制的代码块、产物和审查卡的玻璃。"],
+      sidebar: ["左侧栏", "改变整块会话侧栏的底色、边缘和背景折射。"],
+      settings: ["原生设置", "改变 Codex 的设置面板及其中卡片的玻璃。"],
+      cards: ["界面卡片", "改变首页建议及对话中的状态卡片。"],
+      popover: ["弹出菜单", "改变会话三点菜单及其他弹窗，包括弹出的会话预览。"],
+    };
     const VALID_ZONES = ["global", ...LIQUID_ZONES];
     const initialUi = THEME.pluginUi || {};
     const runtime = window.__dsPluginRuntime || {
@@ -3348,55 +3663,32 @@ void main() {
             <div class="view" data-view="tune" hidden>
               <div class="zone-card preset-card">
                 <div class="zone-head">
-                  <span class="zone-title">光学预设 · <strong id="ds-preset-status">自定义</strong></span>
-                  <button type="button" class="mini-reset" id="ds-preset-del" hidden>删除</button>
-                </div>
-                <div class="zone-chips" id="ds-preset-list"></div>
-                <div class="preset-bar">
-                  <input type="text" class="preset-input" id="ds-preset-name" placeholder="预设名（留空自动命名为 预设 N）" autocomplete="off" spellcheck="false" />
-                  <button type="button" class="chip" id="ds-preset-save">保存预设</button>
-                  <button type="button" class="chip" id="ds-preset-default">设为默认</button>
-                </div>
-              </div>
-              <div class="zone-card">
-                <div class="zone-head">
-                  <span class="zone-title">光学分区 · <strong id="ds-zone-status">全部全局</strong></span>
+                  <strong id="ds-zone-status">全局默认</strong>
                   <button type="button" class="mini-reset" id="ds-reset-zone" hidden>重置本区</button>
                 </div>
-                <div class="zone-chips" id="ds-zone-bar">
-                  <button type="button" class="chip" data-zone="global">全部</button>
-                  <button type="button" class="chip" data-zone="composer">输入栏</button>
-                  <button type="button" class="chip" data-zone="slash">斜杠菜单</button>
-                  <button type="button" class="chip" data-zone="attach">加号菜单</button>
-                  <button type="button" class="chip" data-zone="writing">输出框</button>
-                  <button type="button" class="chip" data-zone="sidebar">侧边栏</button>
-                  <button type="button" class="chip" data-zone="cards">设置·卡片</button>
-                  <button type="button" class="chip" data-zone="popover">弹窗·胶囊</button>
+                <div class="zone-chips" id="ds-zone-bar" role="group" aria-label="选择调校区域">
+                  ${Object.entries(ZONE_DETAILS).map(([zone, [label]]) =>
+                    `<button type="button" class="chip" data-zone="${zone}" aria-pressed="false">${label}</button>`).join("")}
                 </div>
               </div>
               <div class="tune-group">
+                <p class="zone-description" id="ds-zone-description"></p>
                 <div id="ds-menu-preview-area" class="menu-preview-area" hidden>
                   <slot name="menu-preview"></slot>
                 </div>
-                <div class="slider-row">
-                  <div class="slider-head"><span>玻璃通透度</span><span class="val" id="ds-val-transparency">80%</span></div>
-                  <input type="range" min="15" max="100" step="1" data-tune="transparency" />
-                </div>
-                <div class="slider-row">
-                  <div class="slider-head"><span>Snell 边缘折射</span><span class="val" id="ds-val-refractScale">100%</span></div>
-                  <input type="range" min="0" max="200" step="5" data-tune="refractScale" />
-                </div>
-                <div class="slider-row">
-                  <div class="slider-head"><span>光学雾度</span><span class="val" id="ds-val-blurScale">100%</span></div>
-                  <input type="range" min="0" max="200" step="5" data-tune="blurScale" />
-                </div>
-                <div class="slider-row">
-                  <div class="slider-head"><span>棱镜倒角高光</span><span class="val" id="ds-val-rimIntensity">100%</span></div>
-                  <input type="range" min="0" max="200" step="5" data-tune="rimIntensity" />
-                </div>
-                <div class="slider-row">
-                  <div class="slider-head"><span>字体字重微调</span><span class="val" id="ds-val-fontWeightBoost">0</span></div>
-                  <input type="range" min="-80" max="150" step="10" data-tune="fontWeightBoost" />
+                <div class="slider-stack">
+                ${[
+                  ["transparency","玻璃通透度","越高，越容易看见后方壁纸。",15,100,1],
+                  ["refractScale","边缘折射","越高，轮廓附近的背景偏移越明显。",0,200,5],
+                  ["blurScale","玻璃雾度","越高，透过玻璃看到的细节越柔和。",0,200,5],
+                  ["rimIntensity","边缘亮度","越高，轮廓处的内侧高光越亮。",0,200,5],
+                  ["fontWeightBoost","全局文字粗细","影响整个界面的文字，无论当前选中哪个区域。",-80,150,10],
+                ].map(([key,label,desc,min,max,step]) => `
+                  <div class="slider-row">
+                    <div class="slider-head"><label for="ds-range-${key}">${label}</label><output class="val" id="ds-val-${key}" for="ds-range-${key}"></output></div>
+                    <input type="range" min="${min}" max="${max}" step="${step}" data-tune="${key}" id="ds-range-${key}" aria-describedby="ds-help-${key}" />
+                    <div class="slider-help" id="ds-help-${key}">${desc}</div>
+                  </div>`).join("")}
                 </div>
               </div>
 
@@ -3544,12 +3836,13 @@ void main() {
         .fab[hidden], .drawer[hidden], .view[hidden] { display: none !important; }
 
         .drawer {
+          -webkit-app-region: no-drag;
           pointer-events: auto;
           position: fixed;
           left: 0;
           top: 0;
-          width: min(382px, calc(100vw - 28px));
-          height: min(524px, calc(100vh - 68px));
+          width: min(470px, calc(100vw - 24px));
+          height: min(650px, calc(100vh - 64px));
           border-radius: 24px;
           display: flex;
           flex-direction: column;
@@ -3615,7 +3908,7 @@ void main() {
         }
         .tab[aria-selected="true"] { color: var(--fg); font-weight: 620; }
 
-        .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 10px 14px 14px; scrollbar-width: thin; }
+        .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 14px 22px 22px; scrollbar-width: thin; scrollbar-gutter: stable; overflow-x: hidden; }
         .search-row { display: flex; flex-direction: column; gap: 7px; margin-bottom: 10px; }
         .search {
           width: 100%; height: 32px; padding: 0 11px; border-radius: 11px; font-size: 12px;
@@ -3682,10 +3975,16 @@ void main() {
           padding: 9px 10px; border-radius: 14px; background: var(--card); border: 1px solid var(--rim);
           box-shadow: inset 0 1px 0 var(--spec); margin-bottom: 10px;
         }
-        .zone-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; font-size: 11.5px; color: var(--muted); }
+        .zone-head { display: flex; align-items: center; justify-content: space-between; min-height: 25px; gap: 8px; margin-bottom: 7px; font-size: 12px; color: var(--muted); }
         .zone-title strong { color: var(--acc); font-weight: 640; }
         .zone-chips { display: flex; flex-wrap: wrap; gap: 5px; }
-        .zone-chips .chip { position: relative; font-size: 10.5px; height: 22px; padding: 0 9px; }
+        .zone-chips .chip { position: relative; min-height: 28px; height: auto; padding: 4px 10px; font-size: 12px; }
+        #ds-zone-bar { gap: 7px; }
+        .zone-description, .slider-help { color: var(--muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+        .zone-description { margin: 0 2px; }
+        .slider-help { margin-top: 3px; }
+        .slider-row input:focus-visible, .chip:focus-visible, .mini-reset:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+        #ds-zone-bar .chip.active { background: var(--card-hi); color: var(--fg); box-shadow: inset 0 0 0 1px var(--acc); }
         .zone-chips .chip.customized::after {
           content: ""; position: absolute; top: -2px; right: -2px; width: 6px; height: 6px;
           border-radius: 50%; background: var(--acc); border: 1px solid #fff;
@@ -3702,13 +4001,15 @@ void main() {
         }
         .preset-input:focus { border-color: var(--acc); }
         .preset-bar .chip { flex: 0 0 auto; font-size: 10.5px; height: 24px; padding: 0 8px; }
-        .slider-row {
-          padding: 9px 11px; border-radius: 14px; background: var(--card); border: 1px solid var(--rim);
+        .slider-stack {
+          border-radius: 16px; background: var(--card); border: 1px solid var(--rim);
           box-shadow: inset 0 1px 0 var(--spec);
         }
-        .slider-head { display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 560; margin-bottom: 6px; }
+        .slider-row { padding: 9px 12px; }
+        .slider-row + .slider-row { border-top: 1px solid var(--rim); }
+        .slider-head { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; font-weight: 600; }
         .slider-head .val { font-variant-numeric: tabular-nums; color: var(--acc); font-weight: 640; }
-        input[type="range"] { width: 100%; accent-color: var(--acc); height: 4px; cursor: pointer; }
+        input[type="range"] { width: 100%; accent-color: var(--acc); min-height: 18px; margin: 0; cursor: pointer; }
         .row-card {
           display: flex; align-items: center; justify-content: space-between; gap: 10px;
           padding: 10px 11px; border-radius: 14px; background: var(--card); border: 1px solid var(--rim);
@@ -3752,8 +4053,8 @@ void main() {
       return { w: r.width > 40 ? r.width : 156, h: 34 };
     };
     const getDrawerDims = () => ({
-      w: Math.min(382, Math.max(280, window.innerWidth - 28)),
-      h: Math.min(524, Math.max(320, window.innerHeight - 68)),
+      w: Math.min(470, window.innerWidth - 24),
+      h: Math.min(650, window.innerHeight - 64),
     });
 
     const applyFabTransform = (x, y, scale = 1) => {
@@ -3891,11 +4192,27 @@ void main() {
       });
     };
 
+    const syncMenuPreview = () => {
+      const previewArea = shadow.getElementById("ds-menu-preview-area");
+      const zone = runtime.selectedZone;
+      const previewZone = runtime.open && runtime.activeTab === "tune" && zone !== "global" ? zone : null;
+      previewArea.hidden = !previewZone;
+      if (menuPreview.getAttribute("data-dream-lg-optic-preview") === previewZone) return;
+      if (previewZone) {
+        menuPreview.setAttribute("data-dream-lg-optic-preview", previewZone);
+        menuPreview.textContent = ZONE_DETAILS[previewZone][0];
+      } else {
+        menuPreview.removeAttribute("data-dream-lg-optic-preview");
+      }
+      window.__dsLgQueueOptics?.();
+    };
+
     const setPanelOpen = (nextOpen, animate = true) => {
       const reduced = window.__dsCurrentLiveParams?.motionMode === "off" || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
       runtime.activeFlipAnim?.cancel();
       runtime.activeFlipAnim = null;
       runtime.open = nextOpen;
+      syncMenuPreview();
 
       if (!animate || reduced || document.hidden) {
         fab.hidden = nextOpen;
@@ -3914,19 +4231,16 @@ void main() {
         fab.hidden = true;
         drawer.hidden = false;
         drawer.style.transformOrigin = "top left";
-        let done = false;
-        const finishOpen = () => {
-          if (done) return;
-          done = true;
-          runtime.activeFlipAnim = null;
-          syncPositions();
-        };
-        runtime.activeFlipAnim = drawer.animate([
+        const animation = drawer.animate([
           { transform: startT, borderRadius: "999px", opacity: 0.72 },
           { transform: endT, borderRadius: "24px", opacity: 1 },
         ], { duration: 280, easing: "cubic-bezier(0.22, 1.18, 0.36, 1)" });
-        runtime.activeFlipAnim.onfinish = finishOpen;
-        setTimeout(finishOpen, 320);
+        runtime.activeFlipAnim = animation;
+        animation.onfinish = () => {
+          if (runtime.activeFlipAnim !== animation) return;
+          runtime.activeFlipAnim = null;
+          syncPositions();
+        };
       } else {
         syncPositions();
         const fd = getFabDims();
@@ -3934,10 +4248,8 @@ void main() {
         const startT = `translate3d(${curDrawerPos.x.toFixed(1)}px, ${curDrawerPos.y.toFixed(1)}px, 0) scale(1, 1)`;
         const endT = `translate3d(${curFabPos.x.toFixed(1)}px, ${curFabPos.y.toFixed(1)}px, 0) scale(${(fd.w / dd.w).toFixed(4)}, ${(fd.h / dd.h).toFixed(4)})`;
         drawer.style.transformOrigin = "top left";
-        let done = false;
         const finishClose = () => {
-          if (done) return;
-          done = true;
+          if (runtime.activeFlipAnim !== animation) return;
           runtime.activeFlipAnim = null;
           drawer.hidden = true;
           fab.hidden = false;
@@ -3947,12 +4259,12 @@ void main() {
             { transform: `translate3d(${curFabPos.x.toFixed(1)}px, ${curFabPos.y.toFixed(1)}px, 0) scale(1)` },
           ], { duration: 200, easing: "cubic-bezier(0.22, 1.24, 0.36, 1)" });
         };
-        runtime.activeFlipAnim = drawer.animate([
+        const animation = drawer.animate([
           { transform: startT, borderRadius: "24px", opacity: 1 },
           { transform: endT, borderRadius: "999px", opacity: 0.15 },
         ], { duration: 200, easing: "cubic-bezier(0.32, 0, 0.28, 1)" });
-        runtime.activeFlipAnim.onfinish = finishClose;
-        setTimeout(finishClose, 240);
+        runtime.activeFlipAnim = animation;
+        animation.onfinish = finishClose;
       }
       persistUi();
     };
@@ -4134,37 +4446,21 @@ void main() {
         c.classList.toggle("active", c.dataset.pillmode === runtime.pillMode);
       });
 
-      const ZONE_NAME_MAP = {
-        global: "全部全局",
-        composer: "对话输入栏",
-        slash: "斜杠菜单",
-        attach: "加号菜单",
-        writing: "气泡·产物",
-        sidebar: "左侧边栏",
-        cards: "设置·卡片",
-        popover: "弹窗·胶囊",
-      };
       const cur = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
       const zName = VALID_ZONES.includes(runtime.selectedZone) ? runtime.selectedZone : "global";
       runtime.selectedZone = zName;
-      const previewArea = shadow.getElementById("ds-menu-preview-area");
-      const previewZone = runtime.open && runtime.activeTab === "tune" && (zName === "slash" || zName === "attach") ? zName : null;
-      if (menuPreview.getAttribute("data-dream-lg-menu") !== previewZone) {
-        if (previewZone) menuPreview.setAttribute("data-dream-lg-menu", previewZone);
-        else menuPreview.removeAttribute("data-dream-lg-menu");
-        menuPreview.textContent = previewZone === "attach" ? "实时预览 · 添加文件" : "实时预览 · 斜杠命令";
-        previewArea.hidden = !previewZone;
-        window.__dsLgQueueOptics?.();
-      }
+      syncMenuPreview();
       const zEff = resolveZoneEffective(cur, zName);
       const hasCustomZone = zName !== "global" && Boolean(cur.zones?.[zName] && Object.keys(cur.zones[zName]).length > 0);
       const zStatus = shadow.getElementById("ds-zone-status");
       const zResetBtn = shadow.getElementById("ds-reset-zone");
-      if (zStatus) zStatus.textContent = hasCustomZone ? `${ZONE_NAME_MAP[zName]}（独立定制）` : ZONE_NAME_MAP[zName];
+      if (zStatus) zStatus.textContent = ZONE_DETAILS[zName][0];
+      shadow.getElementById("ds-zone-description").textContent = ZONE_DETAILS[zName][1];
       if (zResetBtn) zResetBtn.hidden = !hasCustomZone;
       shadow.querySelectorAll("[data-zone]").forEach((btn) => {
         const bZone = btn.dataset.zone;
         btn.classList.toggle("active", bZone === zName);
+        btn.setAttribute("aria-pressed", String(bZone === zName));
         const isCust = bZone !== "global" && Boolean(cur.zones?.[bZone] && Object.keys(cur.zones[bZone]).length > 0);
         btn.classList.toggle("customized", isCust);
       });
