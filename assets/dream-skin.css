@@ -1130,6 +1130,12 @@ html[data-dream-skin="active"] main:is(.main-surface, [data-app-shell-main-surfa
   outline: none !important;
 }
 
+/* The browser surface is portaled to the body. Keep its native hit-test
+   surface above the themed task content, below menus and dialogs. */
+html[data-dream-skin="active"] body > .fixed.inset-0.pointer-events-none.overflow-visible:has(> div > div > webview) {
+  z-index: 1;
+}
+
 html[data-dream-skin="active"]:not([data-dream-lg="on"])[data-dream-art-wide="true"] main:is(.main-surface, [data-app-shell-main-surface], [class*="_MainContentSurface_"]):has([role="main"])
   [role="main"]:has([data-testid="home-icon"]) > div:first-child:not(:where([class~="group/home-composer-layout"])) > div:first-child > div:first-child {
   border: 0 !important;
@@ -1322,7 +1328,7 @@ html[data-dream-skin="active"] .thread-scroll-container
 
 /* Expanded command details are styled on their content, not user-message layout rows. */
 html[data-dream-skin="active"] .thread-scroll-container
-  [data-local-conversation-item-target-ids]:not(:has([data-user-message-bubble], [class~="bg-user-message"], [data-local-conversation-user-anchor])) {
+  [data-local-conversation-item-target-ids]:not([data-dream-thread-user]) {
   box-sizing: border-box;
   padding: 10px 12px !important;
   border: 1px solid rgb(var(--ds-muted-rgb) / .16) !important;
@@ -2265,8 +2271,8 @@ html[data-dream-skin="active"][data-codex-os="win32"]
   html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] [data-ds-part="message"]:not([data-user-message-bubble="true"], [data-dream-lg-user-bubble="1"], [class~="bg-user-message"], .user-message-bubble-color),
   html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] [data-local-conversation-user-anchor],
   html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] [data-local-conversation-final-assistant="true"],
-  html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] .thread-scroll-container [data-local-conversation-item-target-ids]:has([data-markdown-text-style], [data-user-message-bubble], [class~="bg-user-message"], [data-local-conversation-user-anchor], [class*="group/activity-header"], summary, [class*="turn-diff-header"], [data-local-conversation-turn-diff]),
-  html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] .thread-scroll-container [data-response-annotation-conversation][data-response-annotation-target]:has([data-markdown-text-style]) {
+  html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] .thread-scroll-container [data-local-conversation-item-target-ids][data-dream-thread-content],
+  html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] .thread-scroll-container [data-response-annotation-conversation][data-response-annotation-target][data-dream-thread-content] {
     padding: 2px 0 !important;
     background: transparent !important;
     background-color: transparent !important;
@@ -2445,7 +2451,7 @@ html[data-dream-skin="active"][data-codex-os="win32"]
     border-radius: 999px;
   }
 
-  html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] .thread-scroll-container [data-local-conversation-item-target-ids]:not(:has([data-markdown-text-style], [data-user-message-bubble], [class~="bg-user-message"], [data-local-conversation-user-anchor], [class*="group/activity-header"], summary, [class*="turn-diff-header"], [data-local-conversation-turn-diff])),
+  html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] .thread-scroll-container [data-local-conversation-item-target-ids]:not([data-dream-thread-content]),
   html[data-dream-skin="active"][data-dream-shell][data-dream-lg="on"] .thread-scroll-container :is([class*="group/activity-header"], summary, pre:not([data-dream-lg-output-card], [data-dream-lg-output-card] *)) {
     border-radius: 18px !important;
     background: var(--ds-lg-card-bg) !important;

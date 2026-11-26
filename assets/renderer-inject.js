@@ -69,6 +69,28 @@
   // re-evaluates these stylesheet conditions during every native hover update.
   const CSS_PREDICATES = [{"selector":":has([role=\"main\"])","attribute":"data-dream-has-0","branches":[{"selector":"[role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-0]), :is(* [role=\"main\"]):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]))","attribute":"data-dream-has-1","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-1]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"])):not(*))"},{"selector":":has(main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"])","attribute":"data-dream-has-2","branches":[{"selector":"main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-2]), :is(* main:is(.main-surface, [data-app-shell-main-surface], [class*=\"_MainContentSurface_\"]):not([data-app-shell-active-page=\"false\"], [data-app-shell-active-page=\"false\"] *) [role=\"main\"]):not(*))"},{"selector":":has([data-testid=\"home-icon\"])","attribute":"data-dream-has-3","branches":[{"selector":"[data-testid=\"home-icon\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-3]), :is(* [data-testid=\"home-icon\"]):not(*))"},{"selector":":has(> .home-banners)","attribute":"data-dream-has-4","branches":[{"selector":".home-banners","relation":"child"}],"replacement":":is(:where([data-dream-has-4]), :is(* > .home-banners):not(*))"},{"selector":":has([data-ds-part=\"main\"])","attribute":"data-dream-has-5","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-5]), :is(* [data-ds-part=\"main\"]):not(*))"},{"selector":":has([data-ds-part=\"main\"], [data-ds-part=\"home\"])","attribute":"data-dream-has-6","branches":[{"selector":"[data-ds-part=\"main\"]","relation":"descendant"},{"selector":"[data-ds-part=\"home\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-6]), :is(* [data-ds-part=\"main\"], * [data-ds-part=\"home\"]):not(*))"},{"selector":":has(:is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"]))","attribute":"data-dream-has-7","branches":[{"selector":":is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])","relation":"descendant"}],"replacement":":is(:where([data-dream-has-7]), :is(* :is([class*=\"_homeUtilityBar_\"], [class*=\"_ComposerHomeUtilityBar_\"])):not(*))"},{"selector":":has(input[type=\"text\"])","attribute":"data-dream-has-8","branches":[{"selector":"input[type=\"text\"]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-8]), :is(* input[type=\"text\"]):not(*))"},{"selector":":has(> input[type=\"text\"])","attribute":"data-dream-has-9","branches":[{"selector":"input[type=\"text\"]","relation":"child"}],"replacement":":is(:where([data-dream-has-9]), :is(* > input[type=\"text\"]):not(*))"},{"selector":":has([data-codex-composer-root])","attribute":"data-dream-has-10","branches":[{"selector":"[data-codex-composer-root]","relation":"descendant"}],"replacement":":is(:where([data-dream-has-10]), :is(* [data-codex-composer-root]):not(*))"},{"selector":":has(*)","attribute":"data-dream-has-11","branches":[{"selector":"*","relation":"descendant"}],"replacement":":is(:where([data-dream-has-11]), :is(* *):not(*))"},{"selector":":has(> .horizontal-scroll-fade-mask .group\\/project-selector)","attribute":"data-dream-has-12","branches":[{"selector":".horizontal-scroll-fade-mask .group\\/project-selector","relation":"child"}],"replacement":":is(:where([data-dream-has-12]), :is(* > .horizontal-scroll-fade-mask .group\\/project-selector):not(*))"},{"selector":":has(> [data-mention-list-scroll-area])","attribute":"data-dream-has-13","branches":[{"selector":"[data-mention-list-scroll-area]","relation":"child"}],"replacement":":is(:where([data-dream-has-13]), :is(* > [data-mention-list-scroll-area]):not(*))"},{"selector":":has(~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-14","branches":[{"selector":"[role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table","relation":"sibling"}],"replacement":":is(:where([data-dream-has-14]), :is(* ~ [role=\"dialog\"] [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has([data-testid=\"image-preview-dismiss-area\"] table)","attribute":"data-dream-has-15","branches":[{"selector":"[data-testid=\"image-preview-dismiss-area\"] table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-15]), :is(* [data-testid=\"image-preview-dismiss-area\"] table):not(*))"},{"selector":":has(table)","attribute":"data-dream-has-16","branches":[{"selector":"table","relation":"descendant"}],"replacement":":is(:where([data-dream-has-16]), :is(* table):not(*))"}]
     .filter((item) => item.selector !== ":has(*)" && cssText.includes(item.selector));
+  // Cache the remaining structural checks on their actual control groups.
+  // Keep input state such as :focus-visible in native CSS.
+  const controlPredicates = [
+    [':has(> [class*="indicator-"])', '[role="group"]'],
+    [':has(> button[aria-pressed])', '[role="group"]'],
+    [':has([data-composer-rail-item="present"])', '[data-composer-rail]'],
+    [':has([data-mention-list-scroll-area], [role="listbox"], [role="menu"], [data-mention-section-id])', '[data-composer-overlay-floating-ui] > div'],
+    [':has(> :is([role="menu"], [role="listbox"], [role="dialog"], [data-radix-menu-content], div[data-state="open"]))', '[data-radix-popper-content-wrapper]'],
+    [':has([data-settings-panel])', '[role="dialog"], [data-ds-part="dialog"]'],
+    [':has(button)', '[data-oai-writing-block-surface] [class~="in-data-[conversation-print]:hidden"]'],
+    [':has(> input)', '[role="dialog"] div[class*="rounded-full"]'],
+  ];
+  controlPredicates.forEach(([selector, ownerSelector], index) => {
+    if (!cssText.includes(selector)) return;
+    const attribute = `data-dream-has-control-${index}`;
+    // A non-matching alternative gives the marker the same weight as a
+    // type selector for the button and input predicates.
+    const replacement = selector === ":has(button)" || selector === ":has(> input)"
+      ? `:is(:where([${attribute}]), jby-unused-selector)`
+      : `[${attribute}]`;
+    CSS_PREDICATES.push({ selector, ownerSelector, attribute, replacement });
+  });
   for (const { selector, replacement } of CSS_PREDICATES) {
     cssText = cssText.replaceAll(selector, replacement);
   }
@@ -913,12 +935,14 @@
     if (!CSS_PREDICATES.length) return;
     const startedAt = now();
     metrics.predicatePasses += 1;
-    CSS_PREDICATES.forEach(({ selector, attribute, branches }, index) => {
+    CSS_PREDICATES.forEach(({ selector, attribute, branches, ownerSelector }, index) => {
       // Find the rare landmarks first and scope narrow predicates so leaf mounts
       // never dirty <html>/<body> with irrelevant data-dream-has-* attributes.
       const allowRoot = ROOT_PREDICATE_ATTRS.has(attribute);
       const candidates = new Set();
-      if (attribute === "data-dream-has-8") {
+      if (ownerSelector) {
+        for (const node of document.querySelectorAll(ownerSelector)) candidates.add(node);
+      } else if (attribute === "data-dream-has-8") {
         for (const leaf of document.querySelectorAll('input[type="text"]')) {
           const sticky = leaf.closest?.("div.sticky");
           if (sticky) candidates.add(sticky);
@@ -983,6 +1007,11 @@
   };
 
   const removeParts = () => {
+    for (const row of threadMaterialRows) {
+      row.removeAttribute("data-dream-thread-user");
+      row.removeAttribute("data-dream-thread-content");
+    }
+    threadMaterialRows.clear();
     for (const node of [...composerBorderRestores.keys()]) restoreComposerBorders(node);
     for (const node of partNodes) node.removeAttribute?.(PART_ATTR);
     partNodes.clear();
@@ -1116,12 +1145,31 @@
     if (scheduler.timeout) return;
     scheduler.timeout = setTimeout(flushScheduledEnsure, delay);
   };
+  const threadRowSelector = '[data-local-conversation-item-target-ids], [data-response-annotation-conversation][data-response-annotation-target]';
+  const THREAD_MATERIAL_ATTRIBUTES = [
+    "data-local-conversation-item-target-ids", "data-response-annotation-conversation",
+    "data-response-annotation-target", "data-user-message-bubble", "data-local-conversation-user-anchor",
+    "data-markdown-text-style", "data-local-conversation-turn-diff",
+  ];
+  const userContentSelector = '[data-user-message-bubble], [class~="bg-user-message"], [data-local-conversation-user-anchor]';
+  const threadContentSelector = `${userContentSelector}, [data-markdown-text-style], [class*="group/activity-header"], summary, [class*="turn-diff-header"], [data-local-conversation-turn-diff]`;
+  const threadMaterialRows = new Set();
+  const refreshThreadMaterial = (row) => {
+    const inThread = row.isConnected && row.matches(threadRowSelector) && row.closest(".thread-scroll-container");
+    const isTurn = row.hasAttribute("data-local-conversation-item-target-ids");
+    const user = Boolean(inThread && isTurn && row.querySelector(userContentSelector));
+    const content = Boolean(inThread && row.querySelector(isTurn ? threadContentSelector : "[data-markdown-text-style]"));
+    row.toggleAttribute("data-dream-thread-user", user);
+    row.toggleAttribute("data-dream-thread-content", content);
+    if (user || content) threadMaterialRows.add(row);
+    else threadMaterialRows.delete(row);
+  };
   if (typeof MutationObserver === "function") {
     rootObserver = new MutationObserver(() => scheduleEnsure({ root: true }));
     // SPA route changes are observable as DOM mutations even when Chromium's
     // Navigation API emits no event. Keep verification scope and public parts
     // derived from the same post-mutation tree.
-    const predicateClass = /main-surface|_MainContentSurface_|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector/;
+    const predicateClass = /main-surface|_MainContentSurface_|home-banners|_homeUtilityBar_|_ComposerHomeUtilityBar_|horizontal-scroll-fade-mask|group\/project-selector|indicator-|rounded-full|conversation-print/;
     const PART_STRUCTURAL_ATTRS = new Set([
       "data-testid",
       "data-codex-surface",
@@ -1133,9 +1181,36 @@
       "aria-selected",
       "aria-expanded",
       "data-state",
+      "data-composer-rail-item",
+      "data-composer-overlay-floating-ui",
+      "data-mention-section-id",
+      "data-radix-menu-content",
+      "data-radix-popper-content-wrapper",
+      "data-settings-panel",
       "role",
     ]);
     partObserver = new MutationObserver((records) => {
+      const materialRows = new Set();
+      for (const record of records) {
+        const { target } = record;
+        if (record.type === "childList") {
+          const owner = target.closest?.(threadRowSelector);
+          for (const node of [...record.addedNodes, ...record.removedNodes]) {
+            if (node.nodeType !== 1) continue;
+            if (node.matches(threadRowSelector)) materialRows.add(node);
+            for (const row of node.querySelectorAll(threadRowSelector)) materialRows.add(row);
+            if (owner && (node.matches(threadContentSelector) || node.querySelector(threadContentSelector))) {
+              for (let row = owner; row; row = row.parentElement?.closest(threadRowSelector)) materialRows.add(row);
+            }
+          }
+        } else if (record.attributeName === "class"
+          ? /bg-user-message|group\/activity-header|turn-diff-header/.test(`${record.oldValue} ${target.className}`)
+          : THREAD_MATERIAL_ATTRIBUTES.includes(record.attributeName)) {
+          if (threadMaterialRows.has(target)) materialRows.add(target);
+          for (let row = target.closest?.(threadRowSelector); row; row = row.parentElement?.closest(threadRowSelector)) materialRows.add(row);
+        }
+      }
+      for (const row of materialRows) refreshThreadMaterial(row);
       const changed = records.some((record) => {
         const target = record.target;
         const el = target?.nodeType === 1 ? target : target?.parentElement;
@@ -1149,6 +1224,7 @@
           return false;
         }
         if (record.type === "childList") {
+          if ([...record.addedNodes, ...record.removedNodes].every(n => n.dataset?.dreamMotionOverlay !== undefined)) return false;
           if (el.closest(".thread-scroll-container")) {
             const relevant = '[data-local-conversation-user-anchor], [data-user-message-bubble], [data-local-conversation-final-assistant], [data-codex-composer-root], [role="dialog"], [role="menu"]';
             return [...record.addedNodes, ...record.removedNodes].some((node) =>
@@ -1250,12 +1326,17 @@
         "class", "role", "data-testid", "data-app-shell-main-surface",
         "data-app-shell-active-page", "data-codex-composer-root", "type",
         "data-mention-list-scroll-area",
+        "data-composer-rail-item", "data-composer-overlay-floating-ui",
+        "data-mention-section-id", "data-radix-menu-content", "data-radix-popper-content-wrapper",
+        "data-settings-panel", "data-state", "aria-pressed",
+        ...THREAD_MATERIAL_ATTRIBUTES,
       ],
     });
   };
   observeAttributes(document.documentElement);
   const observeBody = () => {
     observeAttributes(document.body);
+    for (const row of document.body.querySelectorAll(threadRowSelector)) refreshThreadMaterial(row);
     observePartTree(document.body);
   };
   if (document.body) observeBody();
@@ -2055,17 +2136,22 @@
       const fractions = getMessageRefraction();
       const activeKeys = new Set();
       const pending = [];
-      const vh = window.innerHeight || 900;
-      for (const el of watchedBubbles) {
-        if (!el.isConnected || el.closest(ACTIVE_PAGE_OFF)) {
-          visibleBubbles.delete(el);
-          releaseBubbleLens(el);
-          continue;
-        }
-        const rect = el.getBoundingClientRect();
-        if (rect.width >= 24 && rect.height >= 18 && rect.bottom > -256 && rect.top < vh + 256) {
-          visibleBubbles.add(el);
-          resizeObs?.observe(el);
+      // IntersectionObserver maintains this set without measuring the whole
+      // conversation whenever a message enters or leaves the viewport.
+      if (!bubbleIntersection) {
+        const vh = window.innerHeight || 900;
+        visibleBubbles.clear();
+        for (const el of watchedBubbles) {
+          if (!el.isConnected || el.closest(ACTIVE_PAGE_OFF)) continue;
+          const rect = el.getBoundingClientRect();
+          if (rect.width >= 24 && rect.height >= 18 && rect.bottom > -256 && rect.top < vh + 256) {
+            visibleBubbles.add(el);
+            resizeObs?.observe(el);
+          } else {
+            resizeObs?.unobserve(el);
+            messageGeometry.delete(el);
+            releaseBubbleLens(el);
+          }
         }
       }
       for (const el of visibleBubbles) {
@@ -2141,7 +2227,6 @@
         if (node.matches(OUTPUT_SURFACE_SEL)) node.setAttribute("data-dream-lg-output-card", "");
         else node.setAttribute("data-dream-lg-user-bubble", "1");
         if (bubbleIntersection) bubbleIntersection.observe(node);
-        else visibleBubbles.add(node);
       }
       if (!bubbleIntersection) queueBubbleLenses();
     };
@@ -2474,9 +2559,10 @@ void main() {
     window.__dsLgQueueOptics = refreshAllOptics;
     const onMenuInput = (event) => {
       const editor = event.target?.closest?.(MENU_EDITOR_SEL);
-      if (!editor || (slashOwner !== editor && !isSlashQuery(editor))) return;
-      slashOwner = isSlashQuery(editor) ? editor : null;
-      syncComposerMenuMarkers();
+      if (!editor) return;
+      const nextOwner = isSlashQuery(editor) ? editor : null;
+      if (nextOwner === slashOwner || (!nextOwner && editor !== slashOwner)) return;
+      slashOwner = nextOwner;
       refreshAllOptics();
     };
     document.addEventListener("input", onMenuInput, { passive: true });
@@ -2742,6 +2828,60 @@ void main() {
     const INTERACTIVE_SEL = 'aside.app-shell-left-panel button, aside.app-shell-left-panel a, header button, [role="main"] .group\\/home-suggestions button, .group\\/project-selector > button, [data-ds-part="home-hero"] button, .composer-surface-chrome button, [class*="ComposerLayoutRoot"] button, [class*="rail-"][class*="attached-"] button, [class*="homeUtilityBar"] button, [data-oai-writing-block-surface] header button, [role="menuitem"], [role="option"], [role="switch"]';
     const GLASS_CARD_SEL = `.composer-surface-chrome:not([data-dream-lg-surface="work-composer"]), ${WORK_BODY_SEL}, [class*="ComposerLayoutRoot"]:not([data-dream-lg-surface="work-composer"]), [class*="rail-"][class*="attached-"], [class*="homeUtilityBar"], [data-oai-writing-block-surface], [data-testid="chatgpt-writing-block"], aside[class*="banner-"], [class*="ComposerBannerPortal"] aside, aside.app-shell-left-panel, [role="main"] .group\\/home-suggestions button, .group\\/project-selector > button, section div[class*="rounded-2xl"][class*="border"], [role="dialog"], [role="menu"]`;
 
+    // A transient highlight shares the menu's stacking context, including native popovers.
+    const rowSelector = '[data-app-action-sidebar-thread-row], [data-interactive-row-button], [role^="menuitem"], [role="option"], [data-list-navigation-item="true"], [data-mention-item], a[href], button';
+    const rowScope = '[role="menu"], [role="listbox"], [data-dream-lg-menu], aside.app-shell-left-panel, nav';
+    const capsule = document.createElement("span");
+    capsule.setAttribute("aria-hidden", "true");
+    capsule.dataset.dreamMotionOverlay = "";
+    capsule.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;z-index:2;box-sizing:border-box;border-radius:999px;background:linear-gradient(135deg,#ffffff24,#ffffff0a);box-shadow:inset 0 0 0 1px #ffffff85;transform-origin:center";
+    let lastRow = null;
+    let capsuleFlight = null;
+    const clearCapsule = () => {
+      capsuleFlight?.cancel();
+      capsuleFlight = null;
+      capsule.remove();
+      lastRow = null;
+    };
+    const moveCapsule = (event) => {
+      if (reducedMotion || liteMotion) return;
+      const target = event.target;
+      const scope = target?.closest?.(rowScope);
+      const row = scope && (target.closest("[data-app-action-sidebar-thread-row]") || target.closest(rowSelector));
+      if (!row || !scope.contains(row) || row.matches(':disabled,[aria-disabled="true"]')) return;
+      if (lastRow === row) return;
+      const previous = lastRow;
+      const sameGroup = previous?.isConnected && previous.closest(rowScope) === scope;
+      const from = sameGroup && (capsule.isConnected ? capsule : previous).getBoundingClientRect();
+      clearCapsule();
+      lastRow = row;
+      if (!from?.width || !from.height) return;
+      const dest = row.getBoundingClientRect();
+      if (!dest.width || !dest.height) return;
+      capsule.style.width = dest.width + "px";
+      capsule.style.height = dest.height + "px";
+      scope.appendChild(capsule);
+      const origin = capsule.getBoundingClientRect();
+      const dx = from.left + from.width / 2 - dest.left - dest.width / 2;
+      const dy = from.top + from.height / 2 - dest.top - dest.height / 2;
+      const frame = (remaining, sx, sy, opacity, offset) => ({
+        transform: `translate(${dest.left - origin.left + dx * remaining}px,${dest.top - origin.top + dy * remaining}px) scale(${sx},${sy})`,
+        opacity, offset, easing: "cubic-bezier(.22,.65,.3,1)"
+      });
+      const flight = capsule.animate([
+        frame(1, from.width / dest.width, from.height / dest.height, .7, 0),
+        frame(.47, 1 + Math.min(.13, Math.abs(dx) / dest.width * .09), 1 + Math.min(.24, Math.abs(dy) / dest.height * .13), .9, .33),
+        frame(-.035, .99, .98, .66, .72),
+        frame(0, 1, 1, 0, 1)
+      ], { duration: 330 });
+      capsuleFlight = flight;
+      flight.onfinish = () => {
+        if (capsuleFlight === flight) { capsule.remove(); capsuleFlight = null; }
+      };
+    };
+    document.addEventListener("pointerover", moveCapsule, { passive: true });
+    document.addEventListener("focusin", moveCapsule);
+    document.addEventListener("scroll", clearCapsule, true);
     let activePress = null;
     let hoveredCard = null;
     let hoveredTarget = null;
@@ -2921,7 +3061,7 @@ void main() {
     };
     const stopFallback = setInterval(() => {
       if (!document.hidden) syncBusyState();
-    }, 650);
+    }, 4000);
     document.addEventListener("visibilitychange", syncBusyState);
 
     // Some Windows builds position a native tooltip's child against a
@@ -3002,8 +3142,19 @@ void main() {
       let controlsChanged = false;
       let menuChanged = false;
       let messagesRemoved = false;
+      let oldMenuRow = null;
+      let newMenuRow = null;
       for (const rec of records) {
         const target = rec.target;
+        if (rec.type === "childList" && [...rec.addedNodes, ...rec.removedNodes].every(n => n === capsule)) continue;
+        if (rec.attributeName === "aria-current" || rec.attributeName === "aria-selected" || rec.attributeName === "data-highlighted") {
+          if (target.matches(rowSelector) && target.closest(rowScope)) {
+            const value = target.getAttribute(rec.attributeName);
+            if (value !== null && value !== "false") newMenuRow = target;
+            else oldMenuRow = target;
+          }
+          if (rec.attributeName !== "aria-selected") continue;
+        }
         if (target.closest?.("#codex-dream-skin-plugin-host, #ds-lg-svg-defs, #ds-lg-fx-canvas, [contenteditable='true']")) continue;
         if (target.closest?.(MENU_OVERLAY_SEL) || target.matches?.('[data-composer-navigation-target="add-context"]')) menuChanged = true;
         if (rec.type === "attributes") {
@@ -3014,7 +3165,10 @@ void main() {
           if (rec.attributeName === "aria-expanded" || rec.attributeName === "data-composer-utility-bar-variant" || rec.attributeName === "data-app-shell-active-page" || rec.attributeName === "inert" || (rec.attributeName === "aria-pressed" && track)) layoutChanged = true;
           continue;
         }
-        if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) controlsChanged = true;
+        if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) {
+          controlsChanged = true;
+          layoutChanged = true;
+        }
         for (const n of [...rec.addedNodes, ...rec.removedNodes]) {
           if (n.nodeType !== 1 || n.matches("#ds-lg-svg-defs, #ds-lg-fx-canvas, #codex-dream-skin-plugin-host")) continue;
           if (!n.matches(OPTICS_STRUCTURAL_SEL) && !n.querySelector(OPTICS_STRUCTURAL_SEL)) continue;
@@ -3025,15 +3179,17 @@ void main() {
           if (n.matches(COMPOSER_SEL) || n.querySelector(COMPOSER_SEL)) controlsChanged = true;
         }
       }
+      if (newMenuRow?.isConnected) {
+        if (!capsuleFlight && oldMenuRow?.closest(rowScope) === newMenuRow.closest(rowScope)) lastRow = oldMenuRow;
+        moveCapsule({ target: newMenuRow });
+      }
       if (messagesRemoved) {
         pruneBubbleNodes();
         queueBubbleLenses();
       }
       if (controlsChanged) {
         syncBusyState();
-        layoutChanged = true;
       }
-      if (menuChanged) syncComposerMenuMarkers();
       if (layoutChanged || menuChanged) {
         refreshAllOptics();
         rescanSegTracks();
@@ -3043,7 +3199,7 @@ void main() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-selected", "aria-checked", "aria-pressed", "aria-label", "aria-expanded", "aria-busy", "aria-disabled", "disabled", "data-composer-utility-bar-variant", "data-state", "data-app-shell-active-page", "inert", "data-streaming", "data-is-streaming", "data-status", "data-turn-status"],
+      attributeFilter: ["aria-current", "data-highlighted", "aria-selected", "aria-checked", "aria-pressed", "aria-label", "aria-expanded", "aria-busy", "aria-disabled", "disabled", "data-composer-utility-bar-variant", "data-state", "data-app-shell-active-page", "inert", "data-streaming", "data-is-streaming", "data-status", "data-turn-status"],
     });
 
     syncSurfaceMarkers();
@@ -3057,11 +3213,16 @@ void main() {
 
     let liveParamDebounce = 0;
     let tileTuneSignature = "";
-    window.__dsLgApplyLiveParams = () => {
+    const updateMotionMode = () => {
       const flags = resolveMotionFlags();
       reducedMotion = flags.reduced;
       liteMotion = flags.lite;
       root.setAttribute("data-dream-lg-motion", reducedMotion ? "reduced" : (liteMotion ? "lite" : "full"));
+      if (reducedMotion || liteMotion) clearCapsule();
+    };
+    reducedMotionQuery?.addEventListener("change", updateMotionMode);
+    window.__dsLgApplyLiveParams = () => {
+      updateMotionMode();
       syncSvgLenses(false);
       if (messageRefractionState !== JSON.stringify(getMessageRefraction())) queueBubbleLenses();
       const nextTileTuneSignature = JSON.stringify([resolveLgZone("sidebar"), resolveLgZone("cards")]);
@@ -3077,6 +3238,11 @@ void main() {
     const cleanupFn = () => {
       if (disposed) return;
       disposed = true;
+      reducedMotionQuery?.removeEventListener("change", updateMotionMode);
+      clearCapsule();
+      document.removeEventListener("pointerover", moveCapsule);
+      document.removeEventListener("focusin", moveCapsule);
+      document.removeEventListener("scroll", clearCapsule, true);
       cancelAnimationFrame(fxRaf);
       cancelAnimationFrame(springRaf);
       cancelAnimationFrame(segRaf);
