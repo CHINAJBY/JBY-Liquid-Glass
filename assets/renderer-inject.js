@@ -1559,7 +1559,8 @@
     document.getElementById("ds-lg-dynamic-style")?.remove();
     document.getElementById(LG_SVG_ID)?.remove();
     document.getElementById(LG_CANVAS_ID)?.remove();
-    for (const s of document.querySelectorAll(".ds-lg-work-shadow, .ds-lg-aurora-rim")) s.remove();
+    for (const s of document.querySelectorAll(".ds-lg-work-shadow, .ds-lg-aurora-rim, .ds-lg-bevel-pl, .ds-lg-aurora-layer, .ds-lg-aurora-bloom, [data-dream-motion-overlay]")) s.remove();
+    for (const el of document.querySelectorAll("[data-dream-lg-view-enter]")) el.removeAttribute("data-dream-lg-view-enter");
     const root = document.documentElement;
     if (root) {
       for (const attr of [
@@ -1841,57 +1842,30 @@
       return { filter: f, feImg, feDisp, mode: "mono", rgbDisps: null, dispNodes: [feDisp], lastScaleKey: "" };
     };
 
-    // Dynamically switches between fast 1-pass mono and exact 3-channel RGB prism chromatic dispersion.
+    // GPU-First 144Hz 1-Pass Snell Refraction: ALWAYS uses a single hardware-friendly <feDisplacementMap> pass
+    // (8x faster GPU fillrate on Intel Arc / D3D11 than 8-primitive 3-channel RGB feColorMatrix + feBlend!).
+    // Crystal chromatic dispersion renders at 0.00ms GPU cost via CSS buildFresnelRimGrad() prism bevels.
     // Negative scale pairs with our inward (-nx/-ny) Snell map in Chromium/Skia so rays sample strictly
     // inside the glass bounds without outward backdrop outset into docked rails (workRail / codexRail).
-    const setFilterOptics = (entry, scaleNum, dispPct) => {
+    const setFilterOptics = (entry, scaleNum, _dispPct) => {
       const mag = Math.max(0, Math.abs(scaleNum));
-      const wantRgb = dispPct > 0.5 && mag > 0.25;
-      const scaleKey = `${wantRgb ? "rgb" : "m"}:${mag.toFixed(2)}:${Math.round(dispPct)}`;
+      const scaleKey = `m:${mag.toFixed(2)}`;
       if (entry.lastScaleKey === scaleKey) return;
       entry.lastScaleKey = scaleKey;
-      const d = Math.max(0, Math.min(1, dispPct / 100));
-      if (!wantRgb) {
-        const sMono = mag > 0.01 ? (-mag).toFixed(2) : "0";
-        if (entry.mode !== "mono") {
-          for (const n of entry.dispNodes) n.remove();
-          const feDisp = makeEl("feDisplacementMap", {
-            in: "SourceGraphic", in2: "snellMap", scale: sMono,
-            xChannelSelector: "R", yChannelSelector: "G",
-          });
-          entry.filter.appendChild(feDisp);
-          entry.feDisp = feDisp;
-          entry.rgbDisps = null;
-          entry.dispNodes = [feDisp];
-          entry.mode = "mono";
-        } else {
-          entry.feDisp.setAttribute("scale", sMono);
-        }
-        return;
-      }
-      const sR = (-Math.max(0.2, mag * (1 - 0.16 * d))).toFixed(2);
-      const sG = (-mag).toFixed(2);
-      const sB = (-(mag * (1 + 0.18 * d))).toFixed(2);
-      if (entry.mode !== "rgb") {
+      const sMono = mag > 0.01 ? (-mag).toFixed(2) : "0";
+      if (entry.mode !== "mono" || !entry.feDisp) {
         for (const n of entry.dispNodes) n.remove();
-        const dR = makeEl("feDisplacementMap", { in: "SourceGraphic", in2: "snellMap", scale: sR, xChannelSelector: "R", yChannelSelector: "G", result: "dR" });
-        const cR = makeEl("feColorMatrix", { in: "dR", type: "matrix", values: "1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0", result: "cR" });
-        const dG = makeEl("feDisplacementMap", { in: "SourceGraphic", in2: "snellMap", scale: sG, xChannelSelector: "R", yChannelSelector: "G", result: "dG" });
-        const cG = makeEl("feColorMatrix", { in: "dG", type: "matrix", values: "0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0", result: "cG" });
-        const dB = makeEl("feDisplacementMap", { in: "SourceGraphic", in2: "snellMap", scale: sB, xChannelSelector: "R", yChannelSelector: "G", result: "dB" });
-        const cB = makeEl("feColorMatrix", { in: "dB", type: "matrix", values: "0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0", result: "cB" });
-        const bRG = makeEl("feBlend", { in: "cR", in2: "cG", mode: "screen", result: "cRG" });
-        const bRGB = makeEl("feBlend", { in: "cRG", in2: "cB", mode: "screen" });
-        const nodes = [dR, cR, dG, cG, dB, cB, bRG, bRGB];
-        entry.filter.append(...nodes);
-        entry.feDisp = dG;
-        entry.rgbDisps = [dR, dG, dB];
-        entry.dispNodes = nodes;
-        entry.mode = "rgb";
+        const feDisp = makeEl("feDisplacementMap", {
+          in: "SourceGraphic", in2: "snellMap", scale: sMono,
+          xChannelSelector: "R", yChannelSelector: "G",
+        });
+        entry.filter.appendChild(feDisp);
+        entry.feDisp = feDisp;
+        entry.rgbDisps = null;
+        entry.dispNodes = [feDisp];
+        entry.mode = "mono";
       } else {
-        entry.rgbDisps[0].setAttribute("scale", sR);
-        entry.rgbDisps[1].setAttribute("scale", sG);
-        entry.rgbDisps[2].setAttribute("scale", sB);
+        entry.feDisp.setAttribute("scale", sMono);
       }
     };
 
@@ -3020,6 +2994,7 @@
       return { edgeAlpha: 0.36, edgeSpeed: 0.82, pointMult: 1.0, proxRange: 185 };
     };
 
+    let lightRectDirty = false;
     const sizeFxCanvas = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       fxCanvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
@@ -3028,6 +3003,7 @@
       radiusCache = new WeakMap();
       localColorCache.clear();
       lastAmbientScan = 0;
+      lightRectDirty = true;
       refreshAllOptics();
       for (const t of activeSegTracks) syncSegmentedTrack(t, false, true);
     };
@@ -3038,131 +3014,62 @@
       for (const rect of painted) fxCtx?.clearRect(...rect);
       painted.length = 0;
     };
-    const clampRadii = (radii, w, h) => {
-      const cap = Math.min(w * 0.5, h * 0.5);
-      if (Array.isArray(radii)) {
-        return [
-          Math.max(0, Math.min(radii[0] || 0, cap)),
-          Math.max(0, Math.min(radii[1] || 0, cap)),
-          Math.max(0, Math.min(radii[2] || 0, cap)),
-          Math.max(0, Math.min(radii[3] || 0, cap)),
-        ];
-      }
-      const r = Math.max(0, Math.min(Number(radii) || 0, cap));
-      return [r, r, r, r];
-    };
-    const getOpenEdgeForEl = (el) => {
-      const z = el?.getAttribute?.("data-dream-lg-zone");
-      if (z === "workRail") return "top";
-      if (z === "codexRail") return "bottom";
-      return "";
-    };
-    const traceRoundRect = (ctx, x, y, w, h, radii, openEdge = "") => {
-      const rw = Math.max(0, w);
-      const rh = Math.max(0, h);
-      const [tl, tr, br, bl] = clampRadii(radii, rw, rh);
-      ctx.beginPath();
-      if (openEdge === "top") {
-        // 3-sided open-top rounded contour (hugs workRail left + bottom corners + right with ZERO seam or corner spill)
-        ctx.moveTo(x, y);
-        ctx.lineTo(x, y + rh - bl);
-        if (bl > 0.5) ctx.arcTo(x, y + rh, x + bl, y + rh, bl);
-        ctx.lineTo(x + rw - br, y + rh);
-        if (br > 0.5) ctx.arcTo(x + rw, y + rh, x + rw, y + rh - br, br);
-        ctx.lineTo(x + rw, y);
-        return;
-      }
-      if (openEdge === "bottom") {
-        // 3-sided open-bottom rounded contour (hugs codexRail left + top corners + right)
-        ctx.moveTo(x, y + rh);
-        ctx.lineTo(x, y + tl);
-        if (tl > 0.5) ctx.arcTo(x, y, x + tl, y, tl);
-        ctx.lineTo(x + rw - tr, y);
-        if (tr > 0.5) ctx.arcTo(x + rw, y, x + rw, y + tr, tr);
-        ctx.lineTo(x + rw, y + rh);
-        return;
-      }
-      if (typeof ctx.roundRect === "function") {
-        ctx.roundRect(x, y, rw, rh, [tl, tr, br, bl]);
-      } else {
-        ctx.rect(x, y, rw, rh);
-      }
-    };
-    const isElementEffectivelyVisible = (el) => {
-      if (!el || !el.isConnected) return false;
-      try {
-        const cs = getComputedStyle(el);
-        if (cs.visibility === "hidden" || cs.display === "none") return false;
-        if (parseFloat(cs.opacity) < 0.08) return false;
-      } catch {
-        return false;
-      }
-      return true;
-    };
-    const AMBIENT_EDGE_SEL = '[data-dream-lg-zone="composerChat"], [data-dream-lg-zone="composerWork"], [data-dream-lg-zone="composerCodex"], [data-dream-lg-switcher="track"], [data-settings-panel] div[class*="rounded-2xl"][class*="border"], [data-dream-lg-dil-card="outer"]';
-    const scanAmbientSurfaces = (now) => {
-      if (now - lastAmbientScan < 480) return;
-      lastAmbientScan = now;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const next = [];
-      for (const el of document.querySelectorAll(AMBIENT_EDGE_SEL)) {
-        if (next.length >= 6) break;
-        if (el.closest(ACTIVE_PAGE_OFF) || !isElementEffectivelyVisible(el)) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width < 48 || r.height < 22 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
-        next.push({ el, rect: r, radii: getCornerRadii(el, 20), openEdge: getOpenEdgeForEl(el) });
-      }
-      ambientSurfaces = next;
-    };
 
-    const distToRect = (x, y, r) => {
-      const dx = x < r.left ? r.left - x : (x > r.right ? x - r.right : 0);
-      const dy = y < r.top ? r.top - y : (y > r.bottom ? y - r.bottom : 0);
-      return Math.hypot(dx, dy);
-    };
+    // === 100% GPU-Composited Bevel Point-Light (ZERO subtree recalcs, ZERO querySelectorAll on pointermove, 0.00px edge drift!) ===
+    // Mounts a single `contain: strict` leaf rig inside the hovered glass shell and drives ONLY GPU `transform` + `opacity` on the orb.
+    const plHost = document.createElement("span");
+    plHost.className = "ds-lg-bevel-pl";
+    plHost.setAttribute("aria-hidden", "true");
+    plHost.setAttribute("data-dream-motion-overlay", "bevel-pl");
+    const plOrb = document.createElement("span");
+    plOrb.className = "ds-lg-bevel-pl-orb";
+    plOrb.setAttribute("aria-hidden", "true");
+    plHost.appendChild(plOrb);
+    let plMountedCard = null;
 
-    const scanNearbyGlass = (x, y, maxDist, now) => {
-      if (now - lastNearbyScan < 140 && nearbyTargets.length > 0) return;
-      lastNearbyScan = now;
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const hits = [];
-      for (const el of document.querySelectorAll(GLASS_CARD_SEL)) {
-        if (el.closest(ACTIVE_PAGE_OFF) || !isElementEffectivelyVisible(el)) continue;
-        const r = el.getBoundingClientRect();
-        if (r.width < 28 || r.height < 20 || r.bottom < 0 || r.top > vh || r.right < 0 || r.left > vw) continue;
-        const d = distToRect(x, y, r);
-        if (d <= maxDist) {
-          hits.push({ el, rect: r, radii: getCornerRadii(el, 18), openEdge: getOpenEdgeForEl(el), dist: d });
-        }
-      }
-      hits.sort((a, b) => a.dist - b.dist);
-      nearbyTargets = hits.slice(0, 4);
-    };
-
-    // === Element-Bound HarmonyOS 7 Proximity Bevel PointLight (0.00px drift, Top-Layer native!) ===
-    // NEVER draw card/menu borders on #ds-lg-fx-canvas — canvas sits behind Top-Layer popovers and drifts on scroll/animation!
-    const litElements = new Set();
-    const clearOnePointLight = (el) => {
-      if (!el) return;
-      el.removeAttribute("data-dream-lg-pl");
-      el.style.removeProperty("--ds-pl-x");
-      el.style.removeProperty("--ds-pl-y");
-      el.style.removeProperty("--ds-pl-a");
-      el.style.removeProperty("--ds-pl-r");
-      el.style.removeProperty("--ds-pl-c0");
-      el.style.removeProperty("--ds-pl-c1");
-    };
-    const clearPointLights = () => {
-      for (const el of litElements) clearOnePointLight(el);
-      litElements.clear();
-    };
     const isRunningProtected = (el) => {
       if (!el) return true;
       if (el.getAttribute("data-dream-lg-running") === "active" || el.getAttribute("data-dream-lg-running") === "fade") return true;
       if (el.getAttribute("data-dream-lg-zone") === "composerWork" && el.closest('[data-dream-lg-composer][data-dream-lg-running]')) return true;
       return false;
+    };
+    const clearPointLights = (detach = false) => {
+      plOrb.style.opacity = "0";
+      if (detach) {
+        if (plHost.parentNode) plHost.remove();
+        plMountedCard = null;
+      }
+    };
+    const mountPointLight = (card) => {
+      if (!card || !card.isConnected || isRunningProtected(card)) {
+        clearPointLights(true);
+        return false;
+      }
+      if (/^(INPUT|TEXTAREA|IMG|SVG|VIDEO|CANVAS)$/.test(card.tagName)) {
+        clearPointLights(true);
+        return false;
+      }
+      const cs = getComputedStyle(card);
+      if (cs.position === "static" || cs.visibility === "hidden" || cs.display === "none") {
+        clearPointLights(true);
+        return false;
+      }
+      const rect = card.getBoundingClientRect();
+      if (rect.width < 28 || rect.height < 20) {
+        clearPointLights(true);
+        return false;
+      }
+      lightCardRect = rect;
+      lightRectDirty = false;
+      if (plMountedCard !== card || plHost.parentElement !== card) {
+        const lp = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
+        const spec = sampleLocalSpectrum(rect, resolvedShell() === "dark", lp.fxLocalColorSampling !== false);
+        plHost.style.setProperty("--ds-pl-c0", spec[0].replace(/,/g, " "));
+        plHost.style.setProperty("--ds-pl-c1", spec[1].replace(/,/g, " "));
+        card.appendChild(plHost);
+        plMountedCard = card;
+      }
+      return true;
     };
 
     let lastFxTime = 0;
@@ -3171,54 +3078,26 @@
       if (!fxCtx || !fxCanvas.isConnected || disposed) return;
       clearFx();
       if (document.hidden) {
-        clearPointLights();
+        clearPointLights(true);
         return;
       }
 
       const lp = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
       const lvCfg = getLightLevelConfig(lp);
-      const useLocal = lp.fxLocalColorSampling !== false;
       const pointLightOn = lp.fxPointLight !== false && !reducedMotion && !liteMotion;
       const plIntensity = Math.max(0, Math.min(2, (lp.fxPointLightIntensity ?? 125) / 100)) * lvCfg.pointMult;
-      const isDark = resolvedShell() === "dark";
 
-      // Element-bound HarmonyOS 7 Proximity Bevel PointLight (ALWAYS uses LIVE getBoundingClientRect() -> ZERO offset/square!)
-      if (pointLightOn && plIntensity > 0.02 && hoverSheenAlpha > 0.015) {
-        const nextLit = new Set();
-        const applyBevelPointLight = (el, isPrimary) => {
-          if (!el || !el.isConnected || nextLit.has(el) || isRunningProtected(el) || !isElementEffectivelyVisible(el)) return;
-          const rect = el.getBoundingClientRect();
-          if (rect.width < 28 || rect.height < 20 || rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth) return;
-          const haloR = (isPrimary ? lvCfg.proxRange : lvCfg.proxRange * 0.72) * (0.78 + 0.28 * Math.min(1.6, plIntensity));
-          const dist = distToRect(hoverCursorX, hoverCursorY, rect);
-          if (!isPrimary && dist > haloR) return;
-          const falloff = Math.max(0, 1 - dist / Math.max(1, haloR));
-          const a = Math.min(1, hoverSheenAlpha * Math.min(1.25, plIntensity) * (isPrimary ? 1 : (0.48 + 0.52 * falloff)));
-          if (a < 0.025) return;
-          const spec = sampleLocalSpectrum(rect, isDark, useLocal);
-          nextLit.add(el);
-          if (el.getAttribute("data-dream-lg-pl") !== "1") el.setAttribute("data-dream-lg-pl", "1");
-          el.style.setProperty("--ds-pl-x", `${(hoverCursorX - rect.left).toFixed(1)}px`);
-          el.style.setProperty("--ds-pl-y", `${(hoverCursorY - rect.top).toFixed(1)}px`);
-          el.style.setProperty("--ds-pl-a", a.toFixed(3));
-          el.style.setProperty("--ds-pl-r", `${Math.round(haloR)}px`);
-          el.style.setProperty("--ds-pl-c0", spec[0].replace(/,/g, " "));
-          el.style.setProperty("--ds-pl-c1", spec[1].replace(/,/g, " "));
-        };
-
-        if (lightCardEl) applyBevelPointLight(lightCardEl, true);
-        for (const nb of nearbyTargets) {
-          applyBevelPointLight(nb.el, nb.el === lightCardEl);
-        }
-        for (const prev of litElements) {
-          if (!nextLit.has(prev)) clearOnePointLight(prev);
-        }
-        litElements.clear();
-        for (const el of nextLit) litElements.add(el);
-        hoverSheenAlpha *= Math.exp(-Math.min(50, Math.max(4, now - lastFxTime)) / 210);
+      // Pure GPU compositor path: ONLY 2 writes (transform + opacity) on a `contain: strict` leaf node — 0 layouts, 0 style recalcs!
+      if (pointLightOn && plIntensity > 0.02 && hoverSheenAlpha > 0.015 && plMountedCard && plMountedCard.isConnected && lightCardRect && !isRunningProtected(plMountedCard)) {
+        const a = Math.min(1, hoverSheenAlpha * Math.min(1.25, plIntensity));
+        const lx = hoverCursorX - lightCardRect.left - 170;
+        const ly = hoverCursorY - lightCardRect.top - 170;
+        plOrb.style.transform = `translate3d(${lx.toFixed(1)}px, ${ly.toFixed(1)}px, 0)`;
+        plOrb.style.opacity = a.toFixed(3);
+        hoverSheenAlpha *= Math.exp(-Math.min(50, Math.max(2, now - lastFxTime)) / 210);
       } else {
         hoverSheenAlpha = 0;
-        if (litElements.size > 0) clearPointLights();
+        if (plOrb.style.opacity !== "0") clearPointLights(false);
       }
 
       lastFxTime = now;
@@ -3247,11 +3126,11 @@
           fxCtx.fill();
         }
       }
-      if (particles.length > 0 || (pointLightOn && (lightCardEl || nearbyTargets.length > 0) && hoverSheenAlpha > 0.015)) {
+      if (particles.length > 0 || (pointLightOn && plMountedCard && hoverSheenAlpha > 0.015)) {
         fxRaf = requestAnimationFrame(stepFx);
       } else {
         clearFx();
-        if (litElements.size > 0) clearPointLights();
+        clearPointLights(false);
       }
     };
 
@@ -3263,10 +3142,12 @@
     };
     const onVisChangeFx = () => {
       if (document.hidden) {
-        clearPointLights();
+        clearPointLights(true);
       }
     };
+    const onLightScroll = () => { lightRectDirty = true; };
     document.addEventListener("visibilitychange", onVisChangeFx);
+    document.addEventListener("scroll", onLightScroll, { capture: true, passive: true });
 
     const emitReleaseSparks = (x, y) => {
       const enabled = window.__dsCurrentLiveParams?.particlesEnabled !== false;
@@ -3286,18 +3167,22 @@
     const INTERACTIVE_SEL = 'aside.app-shell-left-panel button, aside.app-shell-left-panel a, header button, [role="main"] .group\\/home-suggestions button, .group\\/project-selector > button, [data-ds-part="home-hero"] button, [data-dream-lg-zone] button, [data-oai-writing-block-surface] header button, [data-dil-response] button, [data-settings-panel] button[role="combobox"], [data-settings-panel] [role="switch"], [role="menuitem"], [role="option"], [role="switch"]';
     const GLASS_CARD_SEL = '[data-dream-lg-zone], [data-dream-lg-switcher="track"], [data-dream-lg-dil-card], [data-dream-lg-lib-card="stage"], [data-dream-lg-page-card], [data-oai-writing-block-surface], [data-testid="chatgpt-writing-block"], aside[class*="banner-"], [class*="ComposerBannerPortal"] aside, aside.app-shell-left-panel, [role="main"] .group\\/home-suggestions button, .group\\/project-selector > button, [data-settings-panel] div[class*="rounded-2xl"][class*="border"], section div[class*="rounded-2xl"][class*="border"], [popover]:popover-open:not([role="tooltip"]):not([popover="hint"]):not([data-dream-lg-sidebar-preview]), [data-radix-menu-content], [data-dream-lg-menu], [role="dialog"]';
 
-    // === Continuous Spring-Physics Tactile Glass Hover Capsule (Zero-Lag Liquid Detachment!) ===
+    // === 144Hz GPU-Only Spring-Physics Tactile Glass Hover Capsule (Zero Per-Frame Layout Thrash, ~50ms Instant Lock-On!) ===
     const rowSelector = '[data-app-action-sidebar-thread-row], [data-interactive-row-button], [role^="menuitem"], [role="option"], [data-list-navigation-item="true"], [data-mention-item], [data-settings-panel-slug], a[href], button';
     const rowScope = '[role="menu"], [role="listbox"], [data-dream-lg-menu], [data-radix-menu-content], [data-native-menu-root], [data-settings-nav-scroll-container], aside.app-shell-left-panel, nav';
     const capsule = document.createElement("span");
     capsule.setAttribute("aria-hidden", "true");
-    capsule.dataset.dreamMotionOverlay = "";
-    capsule.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:0;box-sizing:border-box;border-radius:12px;will-change:transform,opacity;transform-origin:center center;opacity:0;";
+    capsule.dataset.dreamMotionOverlay = "capsule";
+    capsule.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:0;box-sizing:border-box;border-radius:12px;contain:layout style paint;will-change:transform,opacity;transform-origin:center center;opacity:0;";
     let lastRow = null;
+    let lastCapEvtTarget = null;
     let activeScope = null;
     let capRaf = 0;
     let lastCapTime = 0;
-    const capState = { active: false, x: 0, y: 0, w: 0, h: 0, vx: 0, vy: 0, vw: 0, vh: 0, tx: 0, ty: 0, tw: 0, th: 0, alpha: 0, targetAlpha: 0, r: 12 };
+    let capSetW = 0;
+    let capSetH = 0;
+    let capSetR = 0;
+    const capState = { active: false, x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, tw: 0, th: 0, alpha: 0, targetAlpha: 0, r: 12 };
 
     // Option C: Sculpted 3D Thick-Glass Raised Keycap Pill (ZERO cheap white blur! Crisp upper specular lip + grounded underside shadow, sits cleanly BEHIND z-index: 1 menu text!)
     const applyCapsuleStyle = (isInMenu = false) => {
@@ -3347,56 +3232,50 @@
       capsule.style.opacity = "0";
       capsule.remove();
       lastRow = null;
+      lastCapEvtTarget = null;
       activeScope = null;
+      capSetW = capSetH = capSetR = 0;
     };
 
     const fadeOutCapsule = () => {
       if (!capState.active) return;
       capState.targetAlpha = 0;
       lastRow = null;
+      lastCapEvtTarget = null;
       if (!capRaf && !disposed) {
         lastCapTime = performance.now();
         capRaf = requestAnimationFrame(stepCapsule);
       }
     };
 
+    // 144Hz GPU-Only spring step: NEVER writes width/height/borderRadius inside rAF (0 layout reflows per sweep!)
+    const CAP_OMEGA = (2 * Math.PI) / 0.052; // ~52ms instant-follow critically-damped response
+    const CAP_K = CAP_OMEGA * CAP_OMEGA;
+    const CAP_C = 2 * 0.90 * CAP_OMEGA;
+
     const stepCapsule = (now) => {
       capRaf = 0;
       if (disposed || !capState.active) return;
-      const frameDt = Math.min(0.032, Math.max(0.004, ((now - lastCapTime) || 16.6) / 1000));
+      const frameDt = Math.min(0.032, Math.max(0.002, ((now - lastCapTime) || 6.94) / 1000));
       lastCapTime = now;
-      // Ultra-snappy HarmonyOS 7 responsiveSpringMotion (~95-110ms zero-lag liquid detachment!)
-      const { k, c } = getSpringCoeffs(0.70, 0.95);
-      const subSteps = Math.max(1, Math.ceil(frameDt / 0.006));
+      const subSteps = Math.max(1, Math.ceil(frameDt / 0.004));
       const dt = frameDt / subSteps;
       for (let i = 0; i < subSteps; i++) {
-        capState.vx += (-k * (capState.x - capState.tx) - c * capState.vx) * dt;
+        capState.vx += (-CAP_K * (capState.x - capState.tx) - CAP_C * capState.vx) * dt;
         capState.x += capState.vx * dt;
-        capState.vy += (-k * (capState.y - capState.ty) - c * capState.vy) * dt;
+        capState.vy += (-CAP_K * (capState.y - capState.ty) - CAP_C * capState.vy) * dt;
         capState.y += capState.vy * dt;
-        capState.vw += (-k * (capState.w - capState.tw) - c * capState.vw) * dt;
-        capState.w += capState.vw * dt;
-        capState.vh += (-k * (capState.h - capState.th) - c * capState.vh) * dt;
-        capState.h += capState.vh * dt;
       }
-      const alphaRate = capState.targetAlpha > capState.alpha ? 24 : 16;
+      const alphaRate = capState.targetAlpha > capState.alpha ? 48 : 28;
       capState.alpha += (capState.targetAlpha - capState.alpha) * Math.min(1, alphaRate * frameDt);
 
-      // Vertical-only subtle droplet stretch (ZERO horizontal overflow that triggers menu scrollbars!)
-      const speedY = Math.abs(capState.vy);
-      const stretchY = 1 + Math.min(0.10, speedY / 3200);
-      const sx = 1;
-      const sy = stretchY;
-
-      capsule.style.width = `${Math.max(8, capState.w).toFixed(1)}px`;
-      capsule.style.height = `${Math.max(8, capState.h).toFixed(1)}px`;
-      capsule.style.borderRadius = `${capState.r}px`;
-      capsule.style.transform = `translate3d(${capState.x.toFixed(1)}px, ${capState.y.toFixed(1)}px, 0) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+      // Subtle vertical-only velocity droplet stretch (100% GPU compositor transform, ZERO horizontal scrollbar!)
+      const stretchY = 1 + Math.min(0.08, Math.abs(capState.vy) / 5200);
+      capsule.style.transform = `translate3d(${capState.x.toFixed(1)}px, ${capState.y.toFixed(1)}px, 0) scale(1, ${stretchY.toFixed(4)})`;
       capsule.style.opacity = capState.alpha.toFixed(3);
 
       const posDone = Math.abs(capState.x - capState.tx) < 0.25 && Math.abs(capState.y - capState.ty) < 0.25 &&
-        Math.abs(capState.vx) < 1.5 && Math.abs(capState.vy) < 1.5 &&
-        Math.abs(capState.w - capState.tw) < 0.3 && Math.abs(capState.h - capState.th) < 0.3;
+        Math.abs(capState.vx) < 2 && Math.abs(capState.vy) < 2;
       const alphaDone = Math.abs(capState.alpha - capState.targetAlpha) < 0.015;
 
       if (capState.targetAlpha === 0 && capState.alpha < 0.02) {
@@ -3406,8 +3285,6 @@
       if (!posDone || !alphaDone) {
         capRaf = requestAnimationFrame(stepCapsule);
       } else {
-        capsule.style.width = `${Math.max(8, capState.tw).toFixed(1)}px`;
-        capsule.style.height = `${Math.max(8, capState.th).toFixed(1)}px`;
         capsule.style.transform = `translate3d(${capState.tx.toFixed(1)}px, ${capState.ty.toFixed(1)}px, 0) scale(1, 1)`;
         capsule.style.opacity = capState.targetAlpha.toFixed(3);
       }
@@ -3450,24 +3327,31 @@
       const ty = dest.top - hostRect.top - (isViewportHost ? 0 : (host.clientTop || 0)) + scrollT;
 
       const rad = Math.min(Math.round(getRadiusPx(row, 11)), Math.round(dest.height * 0.5));
-      capState.r = Math.max(8, Math.min(18, rad || 11));
+      const nextR = Math.max(8, Math.min(18, rad || 11));
+      const nextW = Math.max(8, dest.width);
+      const nextH = Math.max(8, dest.height);
+
+      // Write box dimensions ONLY when target geometry actually changes (uniform sidebar/menu rows -> ZERO layouts!)
+      if (Math.abs(nextW - capSetW) > 0.8) { capSetW = nextW; capsule.style.width = `${nextW.toFixed(1)}px`; }
+      if (Math.abs(nextH - capSetH) > 0.8) { capSetH = nextH; capsule.style.height = `${nextH.toFixed(1)}px`; }
+      if (nextR !== capSetR) { capSetR = nextR; capsule.style.borderRadius = `${nextR}px`; }
+
+      capState.r = nextR;
       capState.tx = tx;
       capState.ty = ty;
-      capState.tw = dest.width;
-      capState.th = dest.height;
+      capState.tw = nextW;
+      capState.th = nextH;
       capState.targetAlpha = 1;
 
       if (!sameScope) {
         capState.x = tx;
         capState.y = ty;
-        capState.w = dest.width;
-        capState.h = dest.height;
         capState.vx = 0;
         capState.vy = 0;
-        capState.vw = 0;
-        capState.vh = 0;
-        capState.alpha = 0.28;
+        capState.alpha = 0.88;
         applyCapsuleStyle(!isViewportHost);
+        capsule.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(1, 1)`;
+        capsule.style.opacity = "0.880";
       }
       capState.active = true;
       if (!capRaf) {
@@ -3500,7 +3384,7 @@
       hoveredTarget = null;
       hoveredRect = null;
       nearbyTargets = [];
-      clearPointLights();
+      clearPointLights(true);
     };
 
     const onPointerOver = (e) => {
@@ -3509,30 +3393,21 @@
       if (card !== hoveredCard) {
         if (hoveredCard?.isConnected) hoveredCard.removeAttribute("data-dream-lg-hover");
         hoveredCard = card;
+        const lp = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
         if (card) {
           card.setAttribute("data-dream-lg-hover", "1");
           lightCardEl = card;
-          lightCardRect = card.getBoundingClientRect();
-          lightCardRadius = getCornerRadii(card, 20);
           hoverCursorX = e.clientX;
           hoverCursorY = e.clientY;
-          hoverSheenAlpha = 1;
-          ensureFxRaf();
+          if (!reducedMotion && !liteMotion && lp.fxPointLight !== false && mountPointLight(card)) {
+            hoverSheenAlpha = 1;
+            ensureFxRaf();
+          }
         } else {
           lightCardEl = null;
           lightCardRect = null;
+          clearPointLights(true);
         }
-      }
-      const btn = e.target?.closest?.(INTERACTIVE_SEL) || null;
-      if (btn && btn !== hoveredTarget && !reducedMotion && !liteMotion) {
-        hoveredTarget = btn;
-        const hitEl = btn.matches('[role="switch"]') ? (btn.querySelector(":scope > span") || btn) : btn;
-        hoveredRect = hitEl.getBoundingClientRect();
-        hoveredRadius = getCornerRadii(hitEl, 14);
-        hoverCursorX = e.clientX;
-        hoverCursorY = e.clientY;
-        hoverSheenAlpha = 1;
-        ensureFxRaf();
       }
     };
 
@@ -3543,13 +3418,22 @@
           setSpringTarget(activePress.el, { ts: 1 });
         }
       }
-      const lp = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
-      if (!reducedMotion && !liteMotion && lp.fxPointLight !== false) {
-        const lvCfg = getLightLevelConfig(lp);
-        hoverCursorX = e.clientX;
-        hoverCursorY = e.clientY;
-        scanNearbyGlass(e.clientX, e.clientY, lvCfg.proxRange, performance.now());
-        if (lightCardRect || hoveredRect || nearbyTargets.length > 0) {
+      // Instant-response 144Hz hover capsule fast-path (O(1) target pointer check — catches rapid sweeps on first hardware tick!)
+      if (e.target !== lastCapEvtTarget) {
+        lastCapEvtTarget = e.target;
+        if (activeScope && e.target instanceof Node && activeScope.contains(e.target)) {
+          moveCapsule(e);
+        }
+      }
+      // Zero-DOM-query GPU point-light update: NO querySelectorAll, NO getComputedStyle!
+      if (plMountedCard && !reducedMotion && !liteMotion) {
+        if (lightRectDirty && plMountedCard.isConnected) {
+          lightCardRect = plMountedCard.getBoundingClientRect();
+          lightRectDirty = false;
+        }
+        if (lightCardRect) {
+          hoverCursorX = e.clientX;
+          hoverCursorY = e.clientY;
           hoverSheenAlpha = 1;
           ensureFxRaf();
         }
@@ -3616,6 +3500,8 @@
     };
     const resizeObs = typeof ResizeObserver === "function" ? new ResizeObserver((entries) => {
       for (const { target } of entries) messageGeometry.delete(target);
+      if (entries.some(({ target }) => target === auroraTarget)) syncAuroraSize();
+      if (entries.some(({ target }) => target === plMountedCard)) lightRectDirty = true;
       if (entries.some(({ target }) => visibleBubbles.has(target))) queueBubbleLenses();
       if (entries.some(({ target }) => observedResizeNodes.has(target))) refreshAllOptics();
     }) : null;
@@ -3681,12 +3567,61 @@
       }
       return null;
     };
+    // === 100% GPU-Composited Running-Task Prism Comet Rotor (ZERO @property repaint, ZERO 3x drop-shadow!) ===
+    const auroraBloom = document.createElement("span");
+    auroraBloom.className = "ds-lg-aurora-bloom";
+    auroraBloom.setAttribute("aria-hidden", "true");
+    auroraBloom.setAttribute("data-dream-motion-overlay", "aurora");
+    const auroraBloomRotor = document.createElement("span");
+    auroraBloomRotor.className = "ds-lg-aurora-rotor";
+    auroraBloom.appendChild(auroraBloomRotor);
+
+    const auroraLayer = document.createElement("span");
+    auroraLayer.className = "ds-lg-aurora-layer";
+    auroraLayer.setAttribute("aria-hidden", "true");
+    auroraLayer.setAttribute("data-dream-motion-overlay", "aurora");
+    const auroraRotor = document.createElement("span");
+    auroraRotor.className = "ds-lg-aurora-rotor";
+    auroraLayer.appendChild(auroraRotor);
+
+    let auroraTarget = null;
+    const syncAuroraSize = () => {
+      if (!auroraTarget || !auroraTarget.isConnected) return;
+      const r = auroraTarget.getBoundingClientRect();
+      if (r.width < 20 || r.height < 16) return;
+      const d = `${Math.max(240, Math.ceil(Math.hypot(r.width, r.height)) + 20)}px`;
+      if (auroraLayer.style.getPropertyValue("--ds-aurora-d") !== d) {
+        auroraLayer.style.setProperty("--ds-aurora-d", d);
+        auroraBloom.style.setProperty("--ds-aurora-d", d);
+      }
+    };
+    const mountAuroraRotor = (shell) => {
+      if (!shell || !shell.isConnected) return;
+      const target = shell.matches('[data-dream-lg-zone]')
+        ? shell
+        : (shell.querySelector('[data-dream-lg-zone="composerWork"]') || shell);
+      if (!target || !target.isConnected) return;
+      if (plMountedCard === target || target.contains(plHost)) clearPointLights(true);
+      if (auroraTarget !== target || auroraLayer.parentElement !== target) {
+        auroraTarget = target;
+        target.appendChild(auroraBloom);
+        target.appendChild(auroraLayer);
+      }
+      syncAuroraSize();
+    };
+    const unmountAuroraRotor = () => {
+      if (auroraBloom.parentNode) auroraBloom.remove();
+      if (auroraLayer.parentNode) auroraLayer.remove();
+      auroraTarget = null;
+    };
+
     const clearRunningComposer = () => {
       clearTimeout(busyStopTimer);
       clearTimeout(busyFadeTimer);
       busyStopTimer = busyFadeTimer = 0;
       runningSurface?.removeAttribute("data-dream-lg-running");
       runningSurface = null;
+      unmountAuroraRotor();
       root.removeAttribute("data-dream-lg-busy");
     };
     const syncBusyState = () => {
@@ -3700,6 +3635,7 @@
         busyStopTimer = busyFadeTimer = 0;
         runningSurface = shell;
         if (shell.getAttribute("data-dream-lg-running") !== "active") shell.setAttribute("data-dream-lg-running", "active");
+        mountAuroraRotor(shell);
         if (root.getAttribute("data-dream-lg-busy") !== "true") root.setAttribute("data-dream-lg-busy", "true");
       } else if (runningSurface?.getAttribute("data-dream-lg-running") === "active" && !busyStopTimer) {
         busyStopTimer = setTimeout(() => {
@@ -3835,17 +3771,73 @@
     window.addEventListener("resize", followSidebarPreview);
     for (const host of document.querySelectorAll("[popover]:popover-open")) bindSidebarPreview(host);
 
+    // === Apple iOS 26 Gaussian Blur Content/View Switch Transition (205ms GPU blur-to-sharp, cleanly cleared after animation!) ===
+    const viewBlurAt = new WeakMap();
+    const viewBlurTimers = new WeakMap();
+    const triggerIos26ViewBlur = (el) => {
+      if (disposed || reducedMotion || liteMotion || document.hidden) return;
+      if (window.__dsCurrentLiveParams?.fxPopTransition === false) return;
+      if (!el || !el.isConnected) return;
+      const nowMs = performance.now();
+      if (nowMs - (viewBlurAt.get(el) || 0) < 160) return;
+      viewBlurAt.set(el, nowMs);
+      const prevTimer = viewBlurTimers.get(el);
+      if (prevTimer) clearTimeout(prevTimer);
+      el.removeAttribute("data-dream-lg-view-enter");
+      requestAnimationFrame(() => {
+        if (disposed || !el.isConnected) return;
+        el.setAttribute("data-dream-lg-view-enter", "1");
+        const finish = () => {
+          el.removeAttribute("data-dream-lg-view-enter");
+          el.removeEventListener("animationend", onEnd);
+          const tid = viewBlurTimers.get(el);
+          if (tid) { clearTimeout(tid); viewBlurTimers.delete(el); }
+        };
+        const onEnd = (ev) => {
+          if (ev.target === el && ev.animationName === "ds-ios26-view-in") finish();
+        };
+        el.addEventListener("animationend", onEnd);
+        viewBlurTimers.set(el, setTimeout(finish, 260));
+      });
+    };
+    const triggerActiveContentViewBlur = (inSettings = false) => {
+      if (inSettings) {
+        const panel = document.querySelector("[data-settings-panel]");
+        if (panel) triggerIos26ViewBlur(panel);
+        return;
+      }
+      const activePage = document.querySelector('[data-app-shell-active-page="true"]:not([inert])');
+      const target = activePage?.querySelector('.thread-scroll-container, [role="main"]')
+        || activePage
+        || document.querySelector('.thread-scroll-container, main [role="main"]');
+      if (target) triggerIos26ViewBlur(target);
+    };
+    const onViewSwitchClick = (e) => {
+      const target = e.target;
+      if (!target || target.closest?.("#codex-dream-skin-plugin-host")) return;
+      if (target.closest?.("[data-settings-panel-slug]")) {
+        requestAnimationFrame(() => triggerActiveContentViewBlur(true));
+        return;
+      }
+      if (target.closest?.('aside.app-shell-left-panel :is([data-app-action-sidebar-thread-row], nav a, nav button, button[aria-label*="切换模式"], button[aria-label*="Switch mode" i]), [role="group"]:has(> [class*="indicator-"]) > button[aria-pressed]')) {
+        requestAnimationFrame(() => triggerActiveContentViewBlur(false));
+      }
+    };
+    document.addEventListener("click", onViewSwitchClick, { capture: true, passive: true });
+
     const domObs = new MutationObserver((records) => {
       let layoutChanged = false;
       let switcherModeToggleOnly = false;
       let controlsChanged = false;
       let menuChanged = false;
       let messagesRemoved = false;
+      let viewSwitchedEl = null;
       const changedTracks = new Set();
       let newMenuRow = null;
       for (const rec of records) {
         const target = rec.target;
-        if (rec.type === "childList" && [...rec.addedNodes, ...rec.removedNodes].every(n => n === capsule)) continue;
+        if (rec.type === "childList" && [...rec.addedNodes, ...rec.removedNodes].every(n =>
+          n === capsule || n === plHost || n === auroraLayer || n === auroraBloom || (n.nodeType === 1 && n.hasAttribute("data-dream-motion-overlay")))) continue;
         if (rec.attributeName === "aria-current" || rec.attributeName === "aria-selected" || rec.attributeName === "data-highlighted") {
           if (target.matches(rowSelector) && target.closest(rowScope)) {
             const value = target.getAttribute(rec.attributeName);
@@ -3853,12 +3845,15 @@
           }
           if (rec.attributeName !== "aria-selected") continue;
         }
-        if (target.closest?.("#codex-dream-skin-plugin-host, #ds-lg-svg-defs, #ds-lg-fx-canvas, .ProseMirror, [contenteditable='true']")) continue;
+        if (target.closest?.("#codex-dream-skin-plugin-host, #ds-lg-svg-defs, #ds-lg-fx-canvas, [data-dream-motion-overlay], .ProseMirror, [contenteditable='true']")) continue;
         if (target.closest?.(MENU_OVERLAY_SEL) || target.matches?.('[data-composer-navigation-target="add-context"]')) menuChanged = true;
         if (rec.type === "attributes") {
           const track = target.closest?.('[role="group"], [role="tablist"], [role="radiogroup"]');
           if (track && activeSegTracks.has(track)) changedTracks.add(track);
           const name = rec.attributeName;
+          if (name === "data-app-shell-active-page" && target.getAttribute("data-app-shell-active-page") === "true" && !target.hasAttribute("inert")) {
+            viewSwitchedEl = target;
+          }
           if (name === "data-app-shell-active-page" || name === "inert" ||
               (target.closest?.(BUSY_PAGE_SCOPE) && (name === "aria-busy" || BUSY_TURN_ATTRS.includes(name))) ||
               ((target.closest?.(BUSY_COMPOSER_SCOPE) || target.closest?.(BUSY_TURN_SCOPE)) && target.matches('button, [role="button"]')) ||
@@ -3879,7 +3874,7 @@
           layoutChanged = true;
         }
         for (const n of [...rec.addedNodes, ...rec.removedNodes]) {
-          if (n.nodeType !== 1 || n.matches("#ds-lg-svg-defs, #ds-lg-fx-canvas, #codex-dream-skin-plugin-host")) continue;
+          if (n.nodeType !== 1 || n.matches("#ds-lg-svg-defs, #ds-lg-fx-canvas, #codex-dream-skin-plugin-host, [data-dream-motion-overlay]")) continue;
           if (!controlsChanged && (n.matches(BUSY_SIGNAL_SEL) || n.querySelector(BUSY_SIGNAL_SEL))) controlsChanged = true;
           if (!n.matches(OPTICS_STRUCTURAL_SEL) && !n.querySelector(OPTICS_STRUCTURAL_SEL)) continue;
           layoutChanged = true;
@@ -3892,13 +3887,16 @@
       if (newMenuRow?.isConnected) {
         moveCapsule({ target: newMenuRow });
       }
+      if (viewSwitchedEl?.isConnected) {
+        triggerIos26ViewBlur(viewSwitchedEl);
+      }
       for (const track of changedTracks) syncSegmentedTrack(track, true);
       if (messagesRemoved) {
         pruneBubbleNodes();
         queueBubbleLenses();
       }
       if (layoutChanged || menuChanged) {
-        // Defer heavy lens pass slightly when Chat|Work mode switcher clicks so the spring slide stays 120fps!
+        // Defer heavy lens pass slightly when Chat|Work mode switcher clicks so the spring slide stays 144fps!
         refreshAllOptics(switcherModeToggleOnly && !menuChanged ? 85 : 0);
         rescanSegTracks();
       }
@@ -3958,7 +3956,6 @@
       } else {
         lastAmbientScan = 0;
         localColorCache.clear();
-        if (p.fxEdgeFlow !== false && (p.fxLightLevel || "balanced") !== "weak") ensureFxRaf();
       }
     };
     reducedMotionQuery?.addEventListener("change", updateMotionMode);
@@ -3973,13 +3970,18 @@
       disposed = true;
       reducedMotionQuery?.removeEventListener("change", updateMotionMode);
       document.removeEventListener("visibilitychange", onVisChangeFx);
+      document.removeEventListener("scroll", onLightScroll, true);
+      document.removeEventListener("click", onViewSwitchClick, true);
       clearCapsule();
       document.removeEventListener("pointerover", moveCapsule);
       document.removeEventListener("pointerout", onCapsuleLeave);
       document.removeEventListener("focusin", moveCapsule);
-      document.removeEventListener("scroll", clearCapsule, true);
+      document.removeEventListener("scroll", onCapsuleScroll, true);
       document.removeEventListener("pointerdown", clearCapsule);
       resetPressAndFx();
+      clearPointLights(true);
+      unmountAuroraRotor();
+      for (const el of document.querySelectorAll("[data-dream-lg-view-enter]")) el.removeAttribute("data-dream-lg-view-enter");
       clearTimeout(opticsDeferTimer);
       cancelAnimationFrame(fxRaf);
       cancelAnimationFrame(springRaf);
@@ -4258,6 +4260,20 @@
 
       const blurPx = computeZoneBlurPx(zp.blur, cfg.blurSpan);
       setStyleProperty(root, `--ds-lg-z-${z}-blur`, `${blurPx.toFixed(2)}px`);
+      if (z === "popover") {
+        const hasPopOv = p.zones?.popover?.blur !== undefined || p.zones?.popover?.blurScale !== undefined;
+        const iosPopBlur = hasPopOv
+          ? (zp.blur <= 0 ? 0 : Math.min(36, 14 + computeZoneBlurPx(zp.blur, 18)))
+          : Math.min(32, 18 + computeZoneBlurPx(p.blur, 8));
+        setStyleProperty(root, "--ds-lg-popover-ios-blur", `${iosPopBlur.toFixed(1)}px`);
+      } else if (z === "attach") {
+        const hasMenuOv = p.zones?.attach?.blur !== undefined || p.zones?.attach?.blurScale !== undefined
+          || p.zones?.slash?.blur !== undefined || p.zones?.slash?.blurScale !== undefined;
+        const iosMenuBlur = hasMenuOv
+          ? (zp.blur <= 0 ? 0 : Math.min(32, 12 + computeZoneBlurPx(zp.blur, 16)))
+          : Math.min(28, 16 + computeZoneBlurPx(p.blur, 7));
+        setStyleProperty(root, "--ds-lg-menu-ios-blur", `${iosMenuBlur.toFixed(1)}px`);
+      }
 
       const baseRim = isDark ? cfg.darkRim : cfg.rim;
       const rimA = clampA(baseRim * (zp.rimLight / 100), 0.02, 0.88);

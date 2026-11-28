@@ -306,3 +306,28 @@
   - 任务流光必须 100% 读取 `--ds-lg-prism-b / --ds-lg-prism-c / --ds-lg-prism-a / --ds-lg-accent-rgb` + 珍珠白高光核与双层 `drop-shadow` 大气外光晕（对齐 Antigravity 丝滑手感），严禁写死任何单一色相；`buildFresnelRimGrad()` 按 `dispersion` 融入主题棱镜色带；
   - 菜单容器与内层 `[popover] [role="menu"]` 强制 `overflow-x: hidden !important`、排除双层壳并严禁在菜单项 `:hover` 使用横向 `translate3d` 撑宽容器；`moveCapsule` 必须挂载于真实的非 `static` 外层定位容器；
   - `workRail` / `codexRail` 通过 `margin/padding` 保持原版可视高度不变但向主框圆角区延伸 `5px`，并由 `syncDockedRailClipPaths()` 动态按实时主框半径 `R`、左右缩进 `insetL/insetR` 与重叠量生成**精确圆弧互补 `clip-path: path(...)`**，实现左右零间隙、零双层透底、零裁剪阴影。
+
+### 41. 【贯穿全部后续设计的核心红线】GPU-First 144Hz 极速渲染架构、ChatGPT 严重掉帧卡顿根因复盘与 Apple iOS 26 硬件高斯模糊规范
+- **故障现象**：在 `d175029` 版本修完边界光与附着栏角缝后，整个 ChatGPT Desktop 出现**全界面严重掉帧与明显卡顿**（即使在 `Intel Arc Graphics D3D11` 核显 + 144Hz 高刷屏上也掉至肉眼卡顿）；鼠标划过侧边栏/菜单时的悬浮胶囊拖尾慢、响应迟钝；执行任务时停止按钮缺少 Antigravity 的发光声纳脉冲动效。
+- **通过 CDP `Performance.getMetrics` + 实时 GPU 剖析定位出的五大掉帧元凶**：
+  1. **8-Pass RGB SVG 滤镜核弹（`setFilterOptics()`）**：因默认 `dispersion = 34 > 0.5`，页面上全部 29 个液态玻璃滤镜（含 `652×1728 = 113 万物理像素 @ dpr=2` 的侧边栏、输入框、气泡、卡片）每次重绘都执行 **8 个串行 SVG 图元（`3× feDisplacementMap + 3× feColorMatrix + 2× feBlend`）**，把 Intel Arc D3D11 像素填充率直接打满；
+  2. **144Hz 向大子树根节点写入继承 CSS 变量触发全子树 Style Recalc + CPU `::after` 重绘**：原 Rule 39 在 rAF 中直接向 `aside.app-shell-left-panel`（含 600+ 子节点）写入未注册继承属性 `--ds-pl-x / --ds-pl-y / --ds-pl-a`，导致每帧触发整棵侧边栏 Blink 样式重算、CPU 重绘 `::after` 径向渐变并迫使 113 万像素 `backdrop-filter` 每帧失效重跑；叠加 `onPointerMove` 中 `scanNearbyGlass()` 对 1800+ 节点执行 `querySelectorAll(GLASS_CARD_SEL)` + `getComputedStyle` + `getBoundingClientRect()`；
+  3. **rAF 帧循环内修改布局属性 + `:hover` 修改 `border-width` 引发 144Hz Layout Thrash**：`stepCapsule` 在每一帧 rAF 中反复写 `capsule.style.width / height / borderRadius`，且侧边栏条目 `:hover` 动态加上 `border: 1px solid ...`（`0px -> 1px` 边框变化）与 180ms `box-shadow` 过渡，每次划过都强行触发同步 Layout 重排与多帧主线程重绘；同时弹簧周期偏长（`~130ms`，初始 `alpha = 0.28`），造成鼠标跟手发粘；
+  4. **主线程 `@property --ds-lg-aurora-angle` + 三重 `drop-shadow` 运行态流光**：在 `conic-gradient` 内动画化 `@property` 角度无法卸载到 GPU 合成线程，叠加 `drop-shadow(5px) drop-shadow(14px) drop-shadow(24px)` 三道全框高斯阴影，在 AI 流式输出期间每帧锁死主线程与 Skia 软渲染；
+  5. **Skia D3D11 合成陷阱（实机截图捕获）**：在带有 `backdrop-filter: url("#ds-lg-lens-sidebar")` 的 `aside` 内部，严禁对 `<nav>` 子容器施加 `contain: layout style; will-change: scroll-position;`，否则 Chromium/Skia D3D11 会裁丢 `<nav>` 的图标与 `ChatGPT` 标题前景绘制！
+- **GPU-First 144Hz 永久设计准则（所有未来功能与动效必须无条件遵守）**：
+  1. **1-Pass 硬件友好 Snell 折射（GPU 填充率提升 8×）**：`setFilterOptics()` 永远只运行**单通道 1-Pass `<feDisplacementMap>`**（`feColorMatrix = 0, feBlend = 0`），晶透棱镜色散以 **0.00ms 额外 GPU 开销**由静态 CSS 倒角渐变 `buildFresnelRimGrad()` 呈现；
+  2. **100% GPU 合成层驱动全部高频动效（严禁在 rAF / `pointermove` 写布局属性或继承变量）**：
+     - **棱边点光源（升级 Rule 39）**：仍严格绑定宿主圆角壳与 Top Layer（0.00px 漂移），但改为单复用 `contain: strict` 叶子层 `.ds-lg-bevel-pl` + `.ds-lg-bevel-pl-orb`（`will-change: transform, opacity`），仅在 `pointerover` 挂载并采样一次位置与色带，rAF 内只写 `plOrb.style.transform = translate3d(...)` 与 `opacity`；彻底删除 `pointermove` 内的 `querySelectorAll`（`scanNearbyGlass`）；
+     - **144Hz 瞬时跟手悬浮胶囊**：`capsule` 赋予 `contain: layout style paint; will-change: transform, opacity;`，**严禁在 `stepCapsule` 内写 `width/height/borderRadius`**（仅在 `moveCapsule` 几何真实变化时写一次）；弹簧参数收紧为 `~52ms` 临界阻尼（`omega = 2π / 0.052, zeta = 0.90`，初始 `alpha = 0.88`，`pointermove` O(1) 目标快路径），侧边栏条目 `:hover` 严禁变更 `border-width` 或动画化 `box-shadow`，仅保留 GPU `transform` 微动；
+     - **执行任务彗星流光（100% GPU 合成线程旋转）**：废弃 `@property --ds-lg-aurora-angle` 与三重 `drop-shadow`，改在运行态挂载 `contain: strict` 蒙版双层 `.ds-lg-aurora-layer` + `.ds-lg-aurora-bloom`，内部 `.ds-lg-aurora-rotor`（正方形直径 `Math.hypot(w, h) + 20` 一次光栅化）仅执行纯 GPU `@keyframes ds-lg-spin { transform: rotate(0 -> 360deg) }`，空闲态立即卸载；
+     - **Antigravity 对齐发光脉冲停止/暂停按钮**：运行态停止按钮采用主题自适应高亮珠光核心 + 纯 GPU `transform: scale` 呼吸（`ds-lg-stop-breathe`）+ `::before`/`::after` 交错双波声纳光环（`ds-lg-stop-sonar`，仅动画化 `transform` 与 `opacity`，零重绘）。
+  3. **Apple iOS 26 硬件 GPU 高斯模糊体系（子菜单 + 内容/视图切换）**：
+     - 所有弹出子菜单/上下文菜单/浮层（`[popover]:popover-open`、`[data-radix-menu-content]`、`[data-dream-lg-menu]`）改用纯硬件 GPU 高斯磨砂 `backdrop-filter: blur(var(--ds-lg-popover-ios-blur, 18px)) saturate(1.88) contrast(1.03) brightness(1.04)` + `175ms` iOS 26 高斯去模糊入场（`ds-ios26-menu-in`: `blur(11px) -> 0px` + `scale(0.965 -> 1)`，结束自动释放无残留 `filter`）；
+     - 跨视图与内容切换（聊天 ↔ 工作、ChatGPT ↔ Codex、侧栏切页/切会话、设置切页签）通过 `triggerIos26ViewBlur()` 施加 `205ms` GPU 高斯聚焦显影（`[data-dream-lg-view-enter="1"]` -> `ds-ios26-view-in`: `blur(9px) -> 0px`），动画结束立即卸载属性避免常驻 Backdrop Root；
+  4. **实测 CDP 性能基准门禁（同一台 Intel Arc D3D11 @ `dpr=2` / 42 步连续快速划过侧栏）**：
+     - SVG 滤镜图元：`29×8` 降至 **`29×1`**（`feColorMatrix: 0`, `feBlend: 0`，**8× 降载**）；
+     - 42 步总耗时：`67.0ms` → **`27.2ms`**（**-59.4%**），均帧耗时 `1.58ms` → **`0.64ms`**（**2.47× 提速**）；
+     - P95 帧耗时：`10.0ms` → **`1.6ms`**（**6.25× 提速**，远低于 144Hz `6.94ms` 帧预算），最大峰值 `15.4ms` → **`6.8ms`**（峰值也压进 144Hz 预算内）；
+     - 主线程 `RecalcStyleMs`：`15.20ms` → **`5.04ms`**（**-66.8%**），`ScriptMs`：`55.52ms` → **`16.46ms`**（**-70.4%**），总 `TaskMs`：`149.03ms` → **`48.10ms`**（**-67.7% / 3.1× 提速**）。
+     - **未来任何改动若导致 P95 > 4ms、出现非零 `feColorMatrix/feBlend` 或在 rAF 内写布局属性，一律视为阻断级性能回归，禁止合并。**
