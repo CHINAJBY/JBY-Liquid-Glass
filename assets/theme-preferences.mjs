@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { resolveDefaultLiveParams } from "./optical-presets.mjs";
+import { LIQUID_ZONES, resolveDefaultLiveParams } from "./optical-presets.mjs";
 
 export function dreamSkinStateRoot(platform = process.platform, env = process.env, home = os.homedir()) {
   return platform === "win32"
@@ -21,7 +21,7 @@ export function guardConfigPath(platform = process.platform, env = process.env, 
   return path.join(dreamSkinStateRoot(platform, env, home), "guard-config.json");
 }
 
-export const LIQUID_ZONES = Object.freeze(["composer", "slash", "attach", "bubble", "writing", "sidebar", "settings", "cards", "popover"]);
+export { LIQUID_ZONES };
 
 export const DEFAULT_LIVE_PARAMS = Object.freeze({
   transparency: 80,

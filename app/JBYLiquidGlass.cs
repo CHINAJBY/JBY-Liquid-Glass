@@ -1232,10 +1232,20 @@ namespace JBYLiquidGlassApp
         private WrapPanel BuildOpticalControls()
         {
             opticalControls = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-            opticalZone = new ComboBox { Width = 110, Margin = new Thickness(0, 6, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            opticalZone.Items.Add(new ComboBoxItem { Tag = "composer", Content = "输入框" });
-            opticalZone.Items.Add(new ComboBoxItem { Tag = "slash", Content = "斜杠菜单 /" });
-            opticalZone.Items.Add(new ComboBoxItem { Tag = "attach", Content = "加号菜单 +" });
+            opticalZone = new ComboBox { Width = 155, Margin = new Thickness(0, 6, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(opticalZone, "选择要调节的界面位置");
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "composer", Content = "底部任务输入框" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "slash", Content = "输入 / 打开的菜单" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "attach", Content = "输入框的 + 号菜单" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "rail", Content = "紧贴输入框的工具栏" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "header", Content = "窗口顶部栏" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "sidebar", Content = "左侧会话栏" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "bubble", Content = "我发送的消息气泡" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "writing", Content = "助手回复区域" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "cards", Content = "首页卡片" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "popover", Content = "弹出菜单和会话预览" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "settings", Content = "应用设置面板" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "studio", Content = "皮肤悬浮球与调节面板" });
             opticalZone.SelectedIndex = 0;
             opticalZone.SelectionChanged += delegate
             {
@@ -1243,19 +1253,43 @@ namespace JBYLiquidGlassApp
                 RefreshOpticalControls();
             };
             opticalControls.Children.Add(opticalZone);
-            AddOpticalSlider("transparency", "通透度", 100);
-            AddOpticalSlider("refractScale", "折射", 200);
-            AddOpticalSlider("blurScale", "模糊", 200);
-            AddOpticalSlider("rimIntensity", "边缘高光", 200);
+            AddOpticalSlider("transparency", "背景通透度", 100, "向右拖，玻璃后的图案更清楚。");
+            AddOpticalSlider("refractScale", "边缘折射", 200, "向右拖，背景线条经过玻璃边缘时弯得更明显。");
+            AddOpticalSlider("blurScale", "背景模糊", 200, "向右拖，透过玻璃看见的背景更模糊。");
+            AddOpticalSlider("rimIntensity", "边缘高光", 200, "向右拖，玻璃轮廓的亮边更明显。");
+            Button reset = new Button { Content = "此区域跟随全局", Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 5, 0, 0) };
+            reset.Click += delegate { ResetSelectedOptics(); };
+            opticalControls.Children.Add(reset);
             return opticalControls;
         }
 
-        private void AddOpticalSlider(string key, string title, double maximum)
+        private void ResetSelectedOptics()
+        {
+            if (selectedTarget != "codex" || string.IsNullOrEmpty(activeCodexId)) return;
+            FlushOpticalChanges();
+            if (opticalPending.Count != 0) return;
+            string path = Path.Combine(stateRoot, "dream-skin-plugin.json");
+            try
+            {
+                Dictionary<string, object> cfg = JsonHelper.ReadDict(path) ?? new Dictionary<string, object>();
+                Dictionary<string, object> themes = JsonHelper.EnsureChildDict(cfg, "themes");
+                Dictionary<string, object> parameters = ReadCodexOptics(themes, activeCodexId);
+                if (!JsonHelper.EnsureChildDict(parameters, "zones").Remove(SelectedOpticalZone())) return;
+                themes[activeCodexId] = parameters;
+                cfg["schemaVersion"] = 1;
+                JsonHelper.WriteDictAtomic(path, cfg);
+                RefreshOpticalControls();
+            }
+            catch (Exception e) { footerHintText.Text = "区域复位失败：" + e.Message; }
+        }
+
+        private void AddOpticalSlider(string key, string title, double maximum, string hint)
         {
             StackPanel column = new StackPanel { Width = 122, Margin = new Thickness(0, 0, 8, 0) };
             TextBlock value = new TextBlock { FontSize = 11, Text = title };
-            Slider slider = new Slider { Minimum = 0, Maximum = maximum, TickFrequency = 5 };
+            Slider slider = new Slider { Minimum = 0, Maximum = maximum, TickFrequency = 5, ToolTip = hint };
             System.Windows.Automation.AutomationProperties.SetName(slider, title);
+            System.Windows.Automation.AutomationProperties.SetHelpText(slider, hint);
             slider.PreviewMouseLeftButtonDown += delegate { editingOpticalValues = true; };
             slider.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler(delegate
             {
@@ -1322,7 +1356,6 @@ namespace JBYLiquidGlassApp
                 {
                     int fallback = pair.Key == "transparency" ? 80 : 100;
                     int inherited = JsonHelper.GetInt(parameters, pair.Key, fallback);
-                    if (pair.Key == "blurScale" && (zoneName == "slash" || zoneName == "attach")) inherited = Math.Max(40, inherited);
                     pair.Value.Value = JsonHelper.GetInt(zone, pair.Key, inherited);
                 }
             }

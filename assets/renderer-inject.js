@@ -1450,14 +1450,16 @@
   };
   const resolveZoneEffective = (p, zone) => {
     const ov = p.zones?.[zone];
-    // Keep labels readable when older themes set global blur to zero.
-    const defaultBlur = zone === "slash" || zone === "attach" ? Math.max(40, p.blurScale) : p.blurScale;
     return {
       transparency: ov?.transparency ?? p.transparency,
       refractScale: ov?.refractScale ?? p.refractScale,
-      blurScale: ov?.blurScale ?? defaultBlur,
+      blurScale: ov?.blurScale ?? p.blurScale,
       rimIntensity: ov?.rimIntensity ?? p.rimIntensity,
     };
+  };
+  const liveLensScale = (base, limit, multiplier) => {
+    const normal = Math.min(base, limit * 0.84);
+    return (multiplier <= 1 ? normal * multiplier : normal + (limit - normal) * (multiplier - 1)).toFixed(2);
   };
 
   const initLiquidGlassEdition = () => {
@@ -1539,6 +1541,9 @@
           initialValue: "135deg",
         });
       }
+    } catch {}
+    try {
+      CSS.registerProperty({ name: "--ds-lg-aurora-strength", syntax: "<number>", inherits: false, initialValue: "0" });
     } catch {}
     const accentRgb = parseRgbTriplet(THEME.colors?.accent || csRoot.getPropertyValue("--ds-accent-rgb"), "100,114,178");
     const accentAltRgb = parseRgbTriplet(THEME.colors?.accentAlt || THEME.colors?.highlight || csRoot.getPropertyValue("--ds-secondary-rgb"), accentRgb);
@@ -1627,6 +1632,11 @@
 
     const COMPOSER_SEL = '.composer-surface-chrome, [class*="ComposerLayoutRoot"], [data-composer-surface-variant][data-composer-radius-variant], [data-ds-part="composer"]';
     const RAIL_SEL = '[data-composer-rail][class*="attached-"], [class*="rail-"][class*="attached-"], [class*="homeUtilityBar"], [class*="ComposerHomeUtilityBar"]';
+    const ABOVE_RAIL_SEL = '[data-composer-rail][data-composer-rail-placement="above"]:has([data-composer-rail-item="present"])';
+    const GOAL_ITEM_SEL = '[data-dream-lg-goal-item]:not([data-composer-rail-placement="above"]:not([data-dream-lg-composer] *) *)';
+    const HEADER_LENS_SEL = 'main > header:is(.app-header-tint, [data-app-shell-header-edge-scroll], [class*="_Header_"]), header[class*="ApplicationMenuPageHeader"]';
+    const TITLEBAR_LENS_SEL = 'header[data-app-shell-titlebar="true"] [data-app-shell-main-titlebar="true"][data-testid="app-shell-header-context-menu-surface"]';
+    const SIDEBAR_LENS_SEL = 'aside.app-shell-left-panel, [data-ds-part="sidebar"]';
     const MENU_OVERLAY_SEL = '[data-composer-overlay-floating-ui="true"]';
     const MENU_PANEL_SEL = `:is(${MENU_OVERLAY_SEL}, ${MENU_OVERLAY_SEL} *):has(> [data-mention-list-scroll-area]), ${MENU_OVERLAY_SEL} > div:has([role="listbox"], [role="menu"], [role="option"], [data-mention-section-id])`;
     const SLASH_SEL = '[data-dream-lg-menu="slash"]';
@@ -1639,18 +1649,24 @@
     const ACTIVE_PAGE_OFF = '[data-app-shell-active-page="false"], [inert]';
     const OUTPUT_SURFACE_SEL = `${WRITING_SEL}, [data-dream-lg-surface="turn-diff"], .thread-scroll-container [data-markdown-copy="code-block"]:not([data-oai-writing-block-surface] *, [data-testid="chatgpt-writing-block"] *, [data-dream-lg-surface="turn-diff"] *)`;
     const MESSAGE_LENS_SEL = `${BUBBLE_SEL}, ${OUTPUT_SURFACE_SEL}`;
-    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], aside.app-shell-left-panel, .group\\/turn-diff-header`;
+    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], ${SIDEBAR_LENS_SEL}, ${HEADER_LENS_SEL}, ${TITLEBAR_LENS_SEL}, .group\\/turn-diff-header`;
     const BANNER_SEL = 'aside[class*="banner-"], [class*="ComposerBannerPortal"] aside';
     const LENS_SLOTS = [
       { name: "composer", zone: "composer", filterId: "ds-lg-lens-composer", cssVar: "--ds-lg-lens-filter", selector: COMPOSER_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.26, defaultR: 26, bezelFn: (w, h) => Math.max(10, Math.min(20, Math.min(w, h) * 0.24)) },
-      { name: "rail", zone: "composer", filterId: "ds-lg-lens-rail", cssVar: "--ds-lg-lens-rail", selector: '[data-composer-rail][data-composer-rail-placement="above"]', excludeClosest: COMPOSER_SEL, multi: true, baseScale: 14, maxHeightRatio: 0.24, defaultR: 18, bezelFn: (w, h) => Math.max(8, Math.min(14, Math.min(w, h) * 0.24)) },
+      { name: "rail", zone: "rail", filterId: "ds-lg-lens-rail", cssVar: "--ds-lg-lens-rail", selector: ABOVE_RAIL_SEL, excludeClosest: COMPOSER_SEL, multi: true, baseScale: 9, maxHeightRatio: 0.24, defaultR: 18, bezelFn: (w, h) => Math.max(8, Math.min(18, Math.min(w, h) * 0.27)) },
+      { name: "goal", zone: "rail", filterId: "ds-lg-lens-goal", cssVar: "--ds-lg-lens-rail", selector: GOAL_ITEM_SEL, multi: true, baseScale: 7, maxHeightRatio: 0.26, defaultR: 14, bezelFn: (w, h) => Math.max(6, Math.min(16, Math.min(w, h) * 0.28)) },
+      { name: "header", zone: "header", filterId: "ds-lg-lens-header", cssVar: "--ds-lg-lens-header", selector: HEADER_LENS_SEL, multi: true, baseScale: 8, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(18, Math.min(w, h) * 0.30)) },
+      { name: "titlebar", zone: "header", filterId: "ds-lg-lens-titlebar", cssVar: "--ds-lg-lens-header", selector: TITLEBAR_LENS_SEL, baseScale: 7, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(16, Math.min(w, h) * 0.30)) },
+      { name: "sidebar", zone: "sidebar", filterId: "ds-lg-lens-sidebar", cssVar: "--ds-lg-lens-sidebar", selector: SIDEBAR_LENS_SEL, baseScale: 14, maxHeightRatio: 0.26, defaultR: 24, bezelFn: (w, h) => Math.max(12, Math.min(26, Math.min(w, h) * 0.15)) },
       { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.24, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
       { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.24, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
       { name: "preview", filterId: "ds-lg-lens-preview", cssVar: "--ds-lg-preview-lens", selector: "[data-dream-lg-optic-preview]", baseScale: 18, maxHeightRatio: 0.26, defaultR: 18, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.20)) },
     ];
     const SHARED_FILTERS = [
       { name: "composerShared", zone: "composer", filterId: "ds-lg-lens-composer-shared", cssVar: "--ds-lg-lens-filter", w: 320, h: 88, r: 26, bez: 16, baseScale: 18 },
-      { name: "railShared", zone: "composer", filterId: "ds-lg-lens-rail-shared", cssVar: "--ds-lg-lens-rail", w: 320, h: 48, r: 18, bez: 11, baseScale: 14 },
+      { name: "railShared", zone: "rail", filterId: "ds-lg-lens-rail-shared", cssVar: "--ds-lg-lens-rail", w: 320, h: 48, r: 18, bez: 13, baseScale: 9 },
+      { name: "headerShared", zone: "header", filterId: "ds-lg-lens-header-shared", cssVar: "--ds-lg-lens-header", w: 640, h: 44, r: 2, bez: 13, baseScale: 8 },
+      { name: "sidebarShared", zone: "sidebar", filterId: "ds-lg-lens-sidebar-shared", cssVar: "--ds-lg-lens-sidebar", w: 256, h: 720, r: 24, bez: 26, baseScale: 14 },
       { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 14, baseScale: 18 },
       { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 280, h: 180, r: 20, bez: 14, baseScale: 18 },
       { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 14, baseScale: 18 },
@@ -1840,7 +1856,7 @@
           if (rawEl.hasAttribute("data-dream-lg-optic-preview")) preview = rawEl;
           continue;
         }
-        if (rawEl.closest('[data-app-shell-active-page="false"]')) continue;
+        if (rawEl.closest(ACTIVE_PAGE_OFF)) continue;
         if (slot.excludeClosest && rawEl.closest(slot.excludeClosest)) continue;
         if (rawEl.parentElement?.closest(slot.selector)) continue;
         const el = rawEl;
@@ -2039,9 +2055,10 @@
         const entry = sharedFilterNodes.get(sf.name);
         const zp = resolveLgZone(sf.zone);
         const mult = Math.max(0, zp.refractScale / 100);
-        const enabled = mult > 0.02;
+        const enabled = mult > 0;
         if (enabled) {
-          const scaleStr = Math.min(26, sf.baseScale * mult).toFixed(2);
+          const cap = Math.min(22, sf.bez * 1.08, sf.h * 0.26);
+          const scaleStr = liveLensScale(sf.baseScale, cap, mult);
           if (entry.lastScale !== scaleStr) {
             entry.feDisp.setAttribute("scale", scaleStr);
             entry.lastScale = scaleStr;
@@ -2062,7 +2079,7 @@
         const zone = slot.zone ?? targets[0]?.el.getAttribute("data-dream-lg-optic-preview");
         const zp = resolveLgZone(zone);
         const mult = Math.max(0, zp.refractScale / 100);
-        const enabled = mult > 0.02;
+        const enabled = mult > 0;
         const nextSet = new Set(targets.map((t) => t.el));
         for (const prevEl of entry.activeEls) {
           if (!nextSet.has(prevEl)) {
@@ -2099,10 +2116,9 @@
             entry.lastKey = gKey;
           }
         }
-        const rawScale = slot.baseScale * mult;
-        // Keep displacement <= ~1.05 * bezel so refraction is mathematically monotonic (zero inner crease line!)
-        const monoCap = Math.max(10, Math.min(22, qb * 1.08, qh * (slot.maxHeightRatio || 0.24)));
-        const scaleStr = Math.min(monoCap, rawScale).toFixed(2);
+        // Keep the entire slider range within the displacement limit for this geometry.
+        const monoCap = Math.min(22, qb * 1.08, qh * slot.maxHeightRatio);
+        const scaleStr = liveLensScale(slot.baseScale, monoCap, mult);
         if (entry.lastScale !== scaleStr) {
           entry.feDisp.setAttribute("scale", scaleStr);
           entry.lastScale = scaleStr;
@@ -2129,6 +2145,7 @@
     });
     const releaseBubbleLens = (el) => {
       el.style.removeProperty("--ds-lg-lens-bubble");
+      el.style.removeProperty("--ds-lg-lens-writing");
       el.removeAttribute("data-dream-lg-bubble-lens");
     };
     const syncBubbleLenses = () => {
@@ -2157,7 +2174,7 @@
       for (const el of visibleBubbles) {
         const zone = el.hasAttribute("data-dream-lg-output-card") ? "writing" : "bubble";
         const mult = fractions[zone];
-        if (!el.isConnected || el.parentElement?.closest(MESSAGE_LENS_SEL) || el.closest(ACTIVE_PAGE_OFF) || mult <= .02) {
+        if (!el.isConnected || el.parentElement?.closest(MESSAGE_LENS_SEL) || el.closest(ACTIVE_PAGE_OFF) || mult <= 0) {
           releaseBubbleLens(el);
           continue;
         }
@@ -2174,9 +2191,9 @@
         }
         const key = zone + "/" + geometry.key;
         activeKeys.add(key);
-        pending.push({ el, ...geometry, key, mult });
+        pending.push({ el, ...geometry, key, mult, zone });
       }
-      for (const { el, w, h, radius, bezel, key, mult } of pending) {
+      for (const { el, w, h, radius, bezel, key, mult, zone } of pending) {
         let lens = bubbleLenses.get(key);
         if (!lens) {
           const id = `ds-lg-bubble-${++bubbleLensSequence}`;
@@ -2187,11 +2204,12 @@
           }
           bubbleLenses.set(key, lens);
         }
-        const scale = (20 * mult).toFixed(2);
+        const scale = liveLensScale(18, Math.min(22, bezel * 1.08, h * 0.26), mult);
         if (lens.feDisp.getAttribute("scale") !== scale) lens.feDisp.setAttribute("scale", scale);
         const value = `url("#${lens.id}")`;
-        if (el.style.getPropertyValue("--ds-lg-lens-bubble") !== value) {
-          el.style.setProperty("--ds-lg-lens-bubble", value);
+        const cssVar = `--ds-lg-lens-${zone}`;
+        if (el.style.getPropertyValue(cssVar) !== value) {
+          el.style.setProperty(cssVar, value);
           el.setAttribute("data-dream-lg-bubble-lens", "");
         }
       }
@@ -2240,307 +2258,6 @@
       }
     };
 
-    // === Tier 2: WebGL2 Static Optical Glass Engine v2 (White-Neutrality + Async toBlob) ===
-    const GPU_TARGETS = [
-      { kind: "header", selector: '[data-ds-part="header"][data-app-shell-header-edge-scroll]', bezel: 9, scale: 12, blurLod: 0.45, defaultR: 0, tintAlpha: 0.07 },
-      { kind: "sidebar", selector: 'aside.app-shell-left-panel, [data-ds-part="sidebar"]', bezel: 24, scale: 36, blurLod: 0.14, defaultR: 24, tintAlpha: 0.042 },
-      { kind: "homeCard", selector: '[role="main"]:has([data-testid="home-icon"]) .group\\/home-suggestions button, .group\\/project-selector > button, [data-ds-part="home-hero"] button', bezel: 16, scale: 26, blurLod: 0.10, defaultR: 20, tintAlpha: 0.042 },
-    ];
-    const allBlobUrls = new Set();
-    const activeTileUrls = new Map();
-    const tileQueue = new Map();
-    const desiredTileKeys = new Map();
-    let tileRaf = 0;
-
-    const artFocusX = Math.max(0, Math.min(1, Number(THEME.art?.focusX ?? 0.5)));
-    const artFocusY = Math.max(0, Math.min(1, Number(THEME.art?.focusY ?? 0.45)));
-    const glCanvas = document.createElement("canvas");
-    const gl = glCanvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: "high-performance" });
-    let gpuProgram = null;
-    let gpuLocs = null;
-    let artTex = null;
-    let artImgW = 1920;
-    let artImgH = 1080;
-    let artReady = false;
-
-    const GPU_VERT = `#version 300 es
-in vec2 aPos;
-out vec2 vUV;
-void main() {
-  vUV = aPos * 0.5 + 0.5;
-  gl_Position = vec4(aPos, 0.0, 1.0);
-}`;
-
-    const GPU_FRAG = `#version 300 es
-precision highp float;
-in vec2 vUV;
-out vec4 outColor;
-uniform sampler2D uArt;
-uniform vec2 uArtRes;
-uniform vec2 uArtFocus;
-uniform vec2 uViewport;
-uniform vec4 uRect;
-uniform float uRadius;
-uniform float uBezel;
-uniform float uScale;
-uniform float uBlurLod;
-uniform vec3 uAccent;
-uniform vec3 uAccentAlt;
-uniform float uIsDark;
-uniform float uTintAlpha;
-uniform float uRimMul;
-uniform float uOpacityScale;
-
-vec2 vpToArtUV(vec2 vpUV) {
-  vec2 vpPx = vpUV * uViewport;
-  float artAR = uArtRes.x / max(1.0, uArtRes.y);
-  float vpAR = uViewport.x / max(1.0, uViewport.y);
-  vec2 coverSize = vpAR > artAR ? vec2(uViewport.x, uViewport.x / artAR) : vec2(uViewport.y * artAR, uViewport.y);
-  vec2 overflow = coverSize - uViewport;
-  vec2 artTopLeft = -overflow * uArtFocus;
-  vec2 uv = (vpPx - artTopLeft) / coverSize;
-  return clamp(vec2(uv.x, 1.0 - uv.y), vec2(0.002), vec2(0.998));
-}
-
-float rrSdf(vec2 p, vec2 halfExt, float r) {
-  vec2 q = abs(p) - (halfExt - vec2(r));
-  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
-
-vec2 rrNormal(vec2 p, vec2 halfExt, float r) {
-  vec2 q = abs(p) - (halfExt - vec2(r));
-  vec2 sp = vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
-  if (q.x > 0.0 && q.y > 0.0) return normalize(q) * sp;
-  if (q.x > q.y) return vec2(sp.x, 0.0);
-  return vec2(0.0, sp.y);
-}
-
-vec3 sampleBlurred(vec2 vpUV, float lod) {
-  vec2 auv = vpToArtUV(vpUV);
-  if (lod <= 0.1) return textureLod(uArt, auv, 0.0).rgb;
-  vec2 o = (1.15 / uViewport) * max(1.0, lod * 1.35);
-  vec3 c = textureLod(uArt, auv, lod).rgb * 0.40;
-  c += textureLod(uArt, auv + vec2(o.x, 0.0), lod).rgb * 0.15;
-  c += textureLod(uArt, auv - vec2(o.x, 0.0), lod).rgb * 0.15;
-  c += textureLod(uArt, auv + vec2(0.0, o.y), lod).rgb * 0.15;
-  c += textureLod(uArt, auv - vec2(0.0, o.y), lod).rgb * 0.15;
-  return c;
-}
-
-void main() {
-  vec2 size = uRect.zw;
-  vec2 localPx = vec2(vUV.x, 1.0 - vUV.y) * size;
-  vec2 halfExt = size * 0.5;
-  float r = min(uRadius, min(halfExt.x, halfExt.y));
-  vec2 p = localPx - halfExt;
-  float sdf = rrSdf(p, halfExt, r);
-  if (sdf > 0.75) {
-    outColor = vec4(0.0);
-    return;
-  }
-  float d = max(0.0, -sdf);
-  float bez = min(uBezel, min(halfExt.x, halfExt.y));
-  vec2 n = rrNormal(p, halfExt, r);
-  float t = clamp(d / max(1.0, bez), 0.0, 1.0);
-  float edgeFade = smoothstep(0.0, 0.14, t);
-  float dome = pow(1.0 - t, 1.65);
-  float dispPx = -dome * (0.36 + 0.64 * edgeFade) * uScale;
-  vec2 dispUV = n * dispPx / max(vec2(1.0), uViewport);
-  vec2 vpUV = (uRect.xy + localPx) / uViewport;
-
-  float edge = 1.0 - smoothstep(0.0, bez * 0.75, d);
-  vec3 refr = sampleBlurred(clamp(vpUV + dispUV * 0.55, vec2(0.001), vec2(0.999)), mix(uBlurLod, uBlurLod * 0.45, edge));
-  float cShift = max(0.0004, min(0.0032, abs(dispPx) * 0.12 / max(uViewport.x, 1.0))) * edge;
-  vec3 crR = sampleBlurred(clamp(vpUV + dispUV * 0.55 + n * cShift, vec2(0.001), vec2(0.999)), uBlurLod * 0.5);
-  vec3 crB = sampleBlurred(clamp(vpUV + dispUV * 0.55 - n * cShift, vec2(0.001), vec2(0.999)), uBlurLod * 0.5);
-  vec3 refrChroma = vec3(crR.r, refr.g, crB.b);
-
-  float luma = dot(refr, vec3(0.2126, 0.7152, 0.0722));
-  float maxC = max(refr.r, max(refr.g, refr.b));
-  float minC = min(refr.r, min(refr.g, refr.b));
-  float whiteNeutral = smoothstep(0.76, 0.94, luma) * (1.0 - smoothstep(0.04, 0.16, maxC - minC));
-
-  vec3 glass = mix(refr, refrChroma, 0.42 * (1.0 - 0.65 * whiteNeutral));
-  vec3 lightTint = mix(uAccent * 0.18 + vec3(0.82), vec3(0.99, 0.995, 1.0), 0.72 + 0.28 * whiteNeutral);
-  vec3 darkTint = mix(vec3(0.06, 0.08, 0.13), uAccent * 0.30, 0.28);
-  vec3 tintCol = mix(lightTint, darkTint, uIsDark);
-  float tAlpha = clamp(uTintAlpha * uOpacityScale * (1.0 - 0.35 * whiteNeutral), 0.015, 0.48);
-  glass = mix(glass, tintCol, tAlpha);
-
-  float rimBand = 1.0 - smoothstep(0.0, 2.2, abs(d - 1.2));
-  float diagHighlight = clamp((-n.x * 0.58 - n.y * 0.81) * 0.5 + 0.5, 0.0, 1.0);
-  vec3 rimTone = mix(vec3(1.0), uAccentAlt * 0.3 + vec3(0.7), 0.18 * (1.0 - whiteNeutral));
-  glass += rimTone * (0.34 * rimBand * (0.45 + 0.55 * diagHighlight) * uRimMul);
-
-  float aa = smoothstep(0.75, -0.75, sdf);
-  outColor = vec4(clamp(glass, 0.0, 1.0), 1.0) * aa;
-}`;
-
-    const initWebGL = () => {
-      if (!gl || !artDataUrl || artDataUrl.length < 32) return false;
-      const comp = (type, srcStr) => {
-        const s = gl.createShader(type);
-        gl.shaderSource(s, srcStr);
-        gl.compileShader(s);
-        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) return null;
-        return s;
-      };
-      const vs = comp(gl.VERTEX_SHADER, GPU_VERT);
-      const fs = comp(gl.FRAGMENT_SHADER, GPU_FRAG);
-      if (!vs || !fs) return false;
-      const prog = gl.createProgram();
-      gl.attachShader(prog, vs);
-      gl.attachShader(prog, fs);
-      gl.linkProgram(prog);
-      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
-      gpuProgram = prog;
-
-      const buf = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
-      const locPos = gl.getAttribLocation(prog, "aPos");
-      gl.enableVertexAttribArray(locPos);
-      gl.vertexAttribPointer(locPos, 2, gl.FLOAT, false, 0, 0);
-
-      gpuLocs = {};
-      for (const name of ["uArt", "uArtRes", "uArtFocus", "uViewport", "uRect", "uRadius", "uBezel", "uScale", "uBlurLod", "uAccent", "uAccentAlt", "uIsDark", "uTintAlpha", "uRimMul", "uOpacityScale"]) {
-        gpuLocs[name] = gl.getUniformLocation(prog, name);
-      }
-
-      const img = new Image();
-      img.decoding = "async";
-      img.onload = () => {
-        if (disposed || !gl) return;
-        artImgW = img.naturalWidth || 1920;
-        artImgH = img.naturalHeight || 1080;
-        artTex = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, artTex);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-        gl.generateMipmap(gl.TEXTURE_2D);
-        artReady = true;
-        refreshAllOptics();
-      };
-      img.src = artDataUrl;
-      return true;
-    };
-
-    const accentUnit = accentRgb.split(",").map((n) => Number(n) / 255);
-    const accentAltUnit = accentAltRgb.split(",").map((n) => Number(n) / 255);
-
-    const drawTileToBlob = (el, spec, rect, key) => {
-      if (!gpuProgram || !artReady || !gl || disposed) return;
-      const maxDim = 512;
-      const ratio = Math.min(1, maxDim / Math.max(1, rect.width, rect.height));
-      const tw = Math.max(16, Math.round(rect.width * ratio));
-      const th = Math.max(16, Math.round(rect.height * ratio));
-      glCanvas.width = tw;
-      glCanvas.height = th;
-      gl.viewport(0, 0, tw, th);
-      gl.useProgram(gpuProgram);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, artTex);
-      gl.uniform1i(gpuLocs.uArt, 0);
-
-      const zName = spec.kind === "homeCard" ? "cards" : "sidebar";
-      const lp = resolveLgZone(zName);
-      const isDark = resolvedShell() === "dark" ? 1 : 0;
-      const refractMult = Math.max(0, Number(lp.refractScale ?? 100) / 100);
-      const blurMult = Math.max(0, Number(lp.blurScale ?? 100) / 100);
-      const rimMult = Math.max(0.2, Number(lp.rimIntensity ?? 100) / 100);
-      const opacityScale = Math.max(0.18, Math.min(2.6, (112 - Number(lp.transparency ?? 80)) / 32));
-      const r = getRadiusPx(el, spec.defaultR);
-
-      gl.uniform2f(gpuLocs.uArtRes, artImgW, artImgH);
-      gl.uniform2f(gpuLocs.uArtFocus, artFocusX, artFocusY);
-      gl.uniform2f(gpuLocs.uViewport, Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
-      gl.uniform4f(gpuLocs.uRect, rect.left, rect.top, rect.width, rect.height);
-      gl.uniform1f(gpuLocs.uRadius, r);
-      gl.uniform1f(gpuLocs.uBezel, spec.bezel);
-      gl.uniform1f(gpuLocs.uScale, spec.scale * refractMult);
-      gl.uniform1f(gpuLocs.uBlurLod, spec.blurLod * blurMult);
-      gl.uniform3f(gpuLocs.uAccent, accentUnit[0], accentUnit[1], accentUnit[2]);
-      gl.uniform3f(gpuLocs.uAccentAlt, accentAltUnit[0], accentAltUnit[1], accentAltUnit[2]);
-      gl.uniform1f(gpuLocs.uIsDark, isDark);
-      gl.uniform1f(gpuLocs.uTintAlpha, isDark ? Math.max(0.16, spec.tintAlpha * 3.0) : spec.tintAlpha);
-      gl.uniform1f(gpuLocs.uRimMul, rimMult);
-      gl.uniform1f(gpuLocs.uOpacityScale, opacityScale);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-
-      glCanvas.toBlob((blob) => {
-        if (!blob || disposed || !el.isConnected || desiredTileKeys.get(el) !== key) return;
-        const url = URL.createObjectURL(blob);
-        allBlobUrls.add(url);
-        const prev = activeTileUrls.get(el);
-        const oldUrl = prev?.url && prev.url !== url ? prev.url : null;
-        activeTileUrls.set(el, { key, url });
-        el.style.setProperty("--ds-lg-gpu-bg", `url("${url}")`);
-        if (el.getAttribute("data-dream-lg-gpu") !== "1") {
-          el.setAttribute("data-dream-lg-gpu", "1");
-        }
-        if (oldUrl) {
-          setTimeout(() => {
-            allBlobUrls.delete(oldUrl);
-            try { URL.revokeObjectURL(oldUrl); } catch {}
-          }, 500);
-        }
-      }, "image/png");
-    };
-
-    const flushTileQueue = () => {
-      tileRaf = 0;
-      if (disposed || !artReady) return;
-      let count = 0;
-      for (const [el, job] of tileQueue) {
-        tileQueue.delete(el);
-        if (!el.isConnected || desiredTileKeys.get(el) !== job.key) continue;
-        drawTileToBlob(el, job.spec, job.rect, job.key);
-        if (++count === 2) break;
-      }
-      if (tileQueue.size) tileRaf = requestAnimationFrame(flushTileQueue);
-    };
-
-    const refreshGpuTiles = () => {
-      if (!artReady || disposed) return;
-      const shell = resolvedShell();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
-      const current = new Set();
-      for (const spec of GPU_TARGETS) {
-        const zName = spec.kind === "homeCard" ? "cards" : "sidebar";
-        const lp = resolveLgZone(zName);
-        const paramSig = `${shell}:${lp.transparency}:${lp.refractScale}:${lp.blurScale}:${lp.rimIntensity}:${vw}x${vh}`;
-        for (const el of document.querySelectorAll(spec.selector)) {
-          if (el.closest(ACTIVE_PAGE_OFF)) continue;
-          const rect = el.getBoundingClientRect();
-          if (rect.width < 20 || rect.height < 16) continue;
-          current.add(el);
-          const key = `${Math.round(rect.left)}:${Math.round(rect.top)}:${Math.round(rect.width)}x${Math.round(rect.height)}:${paramSig}`;
-          if (desiredTileKeys.get(el) === key) continue;
-          desiredTileKeys.set(el, key);
-          if (activeTileUrls.get(el)?.key !== key) tileQueue.set(el, { spec, rect, key });
-        }
-      }
-      for (const [el, { url }] of activeTileUrls) {
-        if (current.has(el)) continue;
-        el.removeAttribute("data-dream-lg-gpu");
-        el.style.removeProperty("--ds-lg-gpu-bg");
-        activeTileUrls.delete(el);
-        allBlobUrls.delete(url);
-        URL.revokeObjectURL(url);
-      }
-      for (const el of desiredTileKeys.keys()) {
-        if (current.has(el)) continue;
-        desiredTileKeys.delete(el);
-        tileQueue.delete(el);
-      }
-      if (tileQueue.size && !tileRaf) tileRaf = requestAnimationFrame(flushTileQueue);
-    };
-
     let opticsRaf = 0;
     const refreshAllOptics = () => {
       if (disposed || opticsRaf) return;
@@ -2552,7 +2269,6 @@ void main() {
         syncSvgLenses();
         syncBubbleNodes();
         queueBubbleLenses();
-        refreshGpuTiles();
         observeLensNodes();
       });
     };
@@ -2567,7 +2283,6 @@ void main() {
     };
     document.addEventListener("input", onMenuInput, { passive: true });
 
-    initWebGL();
 
     // === Tier 3: HarmonyOS 7 Segmented Pill, Interruptible Springs & Zero-Lag FX ===
     const segStates = new WeakMap();
@@ -2969,7 +2684,7 @@ void main() {
     const observedResizeNodes = new Set();
     const observeLensNodes = () => {
       if (!resizeObs) return;
-      const next = new Set(document.querySelectorAll(`${COMPOSER_SEL}, ${WORK_BODY_SEL}, ${RAIL_SEL}, ${SLASH_SEL}, ${ATTACH_SEL}, ${WRITING_SEL}, ${BANNER_SEL}, aside.app-shell-left-panel`));
+      const next = new Set(document.querySelectorAll(`${COMPOSER_SEL}, ${WORK_BODY_SEL}, ${RAIL_SEL}, ${ABOVE_RAIL_SEL}, ${GOAL_ITEM_SEL}, ${SLASH_SEL}, ${ATTACH_SEL}, ${WRITING_SEL}, ${BANNER_SEL}, ${SIDEBAR_LENS_SEL}, ${HEADER_LENS_SEL}, ${TITLEBAR_LENS_SEL}`));
       for (const node of observedResizeNodes) {
         if (next.has(node)) continue;
         resizeObs.unobserve(node);
@@ -2987,155 +2702,220 @@ void main() {
       if (entries.some(({ target }) => observedResizeNodes.has(target))) refreshAllOptics();
     }) : null;
 
+    const BUSY_COMPOSER_SCOPE = `:is([data-codex-composer-root], ${COMPOSER_SEL}, [data-composer-rail], [data-dream-lg-surface="thread-tray"])`;
+    const BUSY_PAGE_SCOPE = '[data-app-shell-active-page], main, [role="main"]';
+    const BUSY_TURN_SCOPE = ':is([data-local-conversation-final-assistant], [data-testid^="conversation-turn-"], .thread-scroll-container)';
+    const BUSY_CONTROL_SEL = `:is(button, [role="button"]):is(
+      [data-testid="stop"], [data-testid="stop-button"], [data-testid$="-stop-button"], [data-testid="stop-generating-button"],
+      [data-testid="steer-button"], [data-testid="composer-steer-button"], [data-testid="cancel-task-button"], [data-composer-navigation-target="stop"],
+      [aria-label="Stop" i], [aria-label^="Stop " i], [aria-label="Steer" i], [aria-label^="Steer " i],
+      [aria-label="Interrupt" i], [aria-label^="Interrupt " i], [aria-label^="Cancel generation" i], [aria-label="Pause" i],
+      [aria-label^="Cancel task" i], [aria-label^="Cancel run" i],
+      [aria-label^="停止"], [aria-label^="暂停"], [aria-label^="中断"], [aria-label^="取消生成"], [aria-label^="取消任务"], [aria-label="引导"]
+    ):not([data-testid*="voice" i], [aria-label*="voice" i], [aria-label*="record" i], [aria-label*="语音"], [aria-label*="录音"])`;
+    const BUSY_GOAL_SEL = '[data-dream-lg-goal-rail]';
+    const BUSY_GOAL_SIGNAL_SEL = ':is(button, [role="button"]):is([aria-label="Pause" i], [aria-label^="Pause " i], [aria-label^="暂停"]), [role="progressbar"], .animate-spin, [aria-busy="true"]';
+    const BUSY_TURN_ATTRS = ["data-streaming", "data-is-streaming", "data-status", "data-turn-status", "data-agent-running", "data-codex-turn-running"];
+    const BUSY_TURN_SEL = `:is([data-message-author-role="assistant"], [data-local-conversation-final-assistant], [data-testid^="conversation-turn-"])[aria-busy="true"],
+      [data-streaming="true"], [data-is-streaming="true"], [data-turn-status="in_progress"], [data-turn-status="running"],
+      [data-agent-running="true"], [data-codex-turn-running="true"],
+      :is([data-message-author-role="assistant"], [data-local-conversation-final-assistant], [data-testid^="conversation-turn-"], .thread-scroll-container *)[data-status="in_progress"],
+      :is([data-testid="streaming-indicator"], [data-testid="assistant-streaming-indicator"]):not([data-streaming="false"], [data-is-streaming="false"])`;
+    const BUSY_SIGNAL_SEL = `${BUSY_CONTROL_SEL}, ${BUSY_TURN_SEL}`;
+    const isVisibleBusyNode = (node) => isVisibleMenuNode(node) &&
+      !node.closest('[hidden], [aria-hidden="true"]') && getComputedStyle(node).visibility === "visible";
+    const isEnabledBusyControl = (node) => isVisibleBusyNode(node) && !node.matches(':disabled, [aria-disabled="true"]');
     let busyStopTimer = 0;
-    let settledTimer = 0;
-    let settledFlashTimer = 0;
+    let busyFadeTimer = 0;
+    let busyFrame = 0;
     let runningSurface = null;
-    let runningRim = null;
+    const composerForBusySignal = (signal) => {
+      const direct = signal.closest("[data-dream-lg-composer]");
+      if (isVisibleBusyNode(direct)) return direct;
+      const host = signal.closest('[data-codex-composer-root], [data-dream-lg-surface="rail-host"], [data-dream-lg-surface="thread-tray"]');
+      const thread = signal.closest(".thread-scroll-container")?.parentElement;
+      const main = signal.closest('main, [role="main"]');
+      const page = signal.closest('[data-app-shell-active-page]');
+      for (const scope of new Set([host, thread, main, page])) {
+        if (!scope || (page && !page.contains(scope))) continue;
+        const composers = [...scope.querySelectorAll("[data-dream-lg-composer]")].filter(isVisibleBusyNode);
+        if (composers.length === 1) return composers[0];
+        if (composers.includes(runningSurface)) return runningSurface;
+      }
+      return null;
+    };
     const findRunningComposer = () => {
-      const stopButtons = document.querySelectorAll(
-        `:is([data-codex-composer-root], ${COMPOSER_SEL}, [data-dream-lg-surface="thread-tray"]) :is(button[aria-label*="停止"], button[aria-label*="取消"], button[aria-label*="中断"], button[aria-label*="暂停"], button[aria-label="引导"], button[aria-label*="Steer" i], button[aria-label*="Stop" i], button[aria-label*="Cancel" i], button[aria-label*="Interrupt" i], button[aria-label*="Pause" i], button[data-testid*="stop"], button[data-testid="composer-stop-button"])`
-      );
-      const isVisibleCtrl = (el) => el && !el.matches(':disabled, [aria-disabled="true"]') &&
-        !el.closest(ACTIVE_PAGE_OFF) && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
-      const control = Array.from(stopButtons).find((button) =>
-        isVisibleCtrl(button) && !button.closest('[data-composer-rail]:not([data-dream-lg-goal-rail])')
-      );
-      if (control) {
-        const directShell = control.closest('[data-dream-lg-composer]') || control.closest(COMPOSER_SEL);
-        if (directShell && isVisibleMenuNode(directShell)) return directShell;
-        const hostShell = control.closest('[data-codex-composer-root], [data-dream-lg-surface="thread-tray"], main')?.querySelector('[data-dream-lg-composer]');
-        if (hostShell && isVisibleMenuNode(hostShell)) return hostShell;
+      for (const control of document.querySelectorAll(`:is(${BUSY_COMPOSER_SCOPE}, ${BUSY_TURN_SCOPE}) ${BUSY_CONTROL_SEL}`)) {
+        if (!isEnabledBusyControl(control) || control.closest(MENU_OVERLAY_SEL) ||
+            control.closest('[data-composer-rail]:not([data-dream-lg-goal-rail])')) continue;
+        const composer = composerForBusySignal(control);
+        if (composer) return composer;
       }
-      const activeGoalRail = [...document.querySelectorAll('[data-dream-lg-goal-rail]')].find((rail) =>
-        isVisibleMenuNode(rail) && Boolean(rail.querySelector('button:is([aria-label*="暂停"], [aria-label*="停止"], [aria-label*="Pause" i], [aria-label*="Stop" i]), [role="progressbar"], .animate-spin, [aria-busy="true"]'))
-      );
-      if (activeGoalRail) {
-        const goalHost = activeGoalRail.closest('[data-codex-composer-root], [data-dream-lg-surface="rail-host"], main');
-        const goalComposer = goalHost?.querySelector('[data-dream-lg-composer]');
-        if (goalComposer && isVisibleMenuNode(goalComposer)) return goalComposer;
+      for (const signal of document.querySelectorAll(`${BUSY_GOAL_SEL}[aria-busy="true"], ${BUSY_GOAL_SEL} :is(${BUSY_GOAL_SIGNAL_SEL})`)) {
+        if (!isEnabledBusyControl(signal)) continue;
+        const composer = composerForBusySignal(signal);
+        if (composer) return composer;
       }
-      const runningTurn = [...document.querySelectorAll('main :is([data-message-author-role="assistant"], [data-local-conversation-final-assistant])[aria-busy="true"], main :is([data-streaming="true"], [data-is-streaming="true"], [data-testid*="streaming"], [data-turn-status="in_progress"], [data-status="in_progress"], [data-agent-running="true"], [data-codex-turn-running="true"])')]
-        .some((node) => !node.closest(ACTIVE_PAGE_OFF) && node.getClientRects().length > 0);
-      return runningTurn ? [...document.querySelectorAll('[data-dream-lg-composer]')].find(isVisibleMenuNode) : null;
+      for (const turn of document.querySelectorAll(BUSY_TURN_SEL)) {
+        if (!turn.closest(BUSY_PAGE_SCOPE) || !isVisibleBusyNode(turn)) continue;
+        const composer = composerForBusySignal(turn);
+        if (composer) return composer;
+      }
+      return null;
+    };
+    const clearRunningComposer = () => {
+      clearTimeout(busyStopTimer);
+      clearTimeout(busyFadeTimer);
+      busyStopTimer = busyFadeTimer = 0;
+      runningSurface?.removeAttribute("data-dream-lg-running");
+      runningSurface = null;
+      root.removeAttribute("data-dream-lg-busy");
     };
     const syncBusyState = () => {
       if (disposed || document.hidden) return;
+      if (runningSurface && !isVisibleBusyNode(runningSurface)) clearRunningComposer();
       const shell = findRunningComposer();
       if (shell) {
+        if (runningSurface && runningSurface !== shell) clearRunningComposer();
         clearTimeout(busyStopTimer);
-        clearTimeout(settledTimer);
-        clearTimeout(settledFlashTimer);
-        busyStopTimer = 0;
-        root.removeAttribute("data-dream-lg-settled");
-        const surface = shell;
-        if (runningSurface !== surface) {
-          runningSurface?.removeAttribute("data-dream-lg-running");
-          runningRim?.remove();
-          runningRim = null;
-          runningSurface = surface;
-        }
-        if (surface.getAttribute("data-dream-lg-running") !== "active") surface.setAttribute("data-dream-lg-running", "active");
+        clearTimeout(busyFadeTimer);
+        busyStopTimer = busyFadeTimer = 0;
+        runningSurface = shell;
+        if (shell.getAttribute("data-dream-lg-running") !== "active") shell.setAttribute("data-dream-lg-running", "active");
         if (root.getAttribute("data-dream-lg-busy") !== "true") root.setAttribute("data-dream-lg-busy", "true");
       } else if (runningSurface?.getAttribute("data-dream-lg-running") === "active" && !busyStopTimer) {
         busyStopTimer = setTimeout(() => {
           busyStopTimer = 0;
+          if (document.hidden) return;
           if (findRunningComposer()) {
             syncBusyState();
             return;
           }
-          const surface = runningSurface;
-          surface?.setAttribute("data-dream-lg-running", "fade");
+          if (!isVisibleBusyNode(runningSurface)) {
+            clearRunningComposer();
+            return;
+          }
+          runningSurface?.setAttribute("data-dream-lg-running", "fade");
           root.removeAttribute("data-dream-lg-busy");
-          root.setAttribute("data-dream-lg-settled", "1");
-          clearTimeout(settledFlashTimer);
-          settledFlashTimer = setTimeout(() => root.removeAttribute("data-dream-lg-settled"), 740);
-          settledTimer = setTimeout(() => {
-            surface?.removeAttribute("data-dream-lg-running");
-            runningRim?.remove();
-            runningRim = null;
-            runningSurface = null;
-          }, 320);
+          busyFadeTimer = setTimeout(clearRunningComposer, 320);
         }, 170);
       }
+    };
+    const queueBusyState = () => {
+      if (busyFrame || document.hidden) return;
+      busyFrame = requestAnimationFrame(() => {
+        busyFrame = 0;
+        syncBusyState();
+      });
     };
     const stopFallback = setInterval(() => {
       if (!document.hidden) syncBusyState();
     }, 4000);
-    document.addEventListener("visibilitychange", syncBusyState);
-
-    // Some Windows builds position a native tooltip's child against a
-    // zero-sized top-layer host instead of the sidebar row.
-    const SIDEBAR_PREVIEW = '[role="dialog"][popover="hint"] .card-wbKLhh[data-placement="inline-end-start"], [role="dialog"][popover="hint"].card-wbKLhh[data-placement="inline-end-start"]';
-    let relocatedPreview = null;
-    let previewFrame = 0;
-    const clearPreviewPosition = () => {
-      previewSizeObserver?.disconnect();
-      const card = relocatedPreview?.card;
-      card?.removeAttribute("data-dream-lg-sidebar-preview-positioned");
-      card?.style.removeProperty("--ds-sidebar-preview-x");
-      card?.style.removeProperty("--ds-sidebar-preview-y");
-      relocatedPreview = null;
+    const onBusyVisibilityChange = () => {
+      if (opticsRaf) queueBusyState();
+      else syncBusyState();
     };
-    const positionSidebarPreview = (card, anchor, sidebar) => {
+    document.addEventListener("visibilitychange", onBusyVisibilityChange);
+
+    const SIDEBAR_POPUP = '.card-wbKLhh, [role="tooltip"], [class*="Tooltip-"]';
+    const SIDEBAR_TRIGGER = '[interestfor], [popovertarget], [aria-controls], [aria-describedby], [style*="anchor-name"]';
+    const sidebarPopupTargets = ["interestfor", "popovertarget", "aria-controls", "aria-describedby"];
+    const sidebarPreviews = new Map();
+    const pendingSidebarPreviews = new Map();
+    const clearPreviewPosition = (host) => {
+      const frame = pendingSidebarPreviews.get(host);
+      if (frame) cancelAnimationFrame(frame);
+      pendingSidebarPreviews.delete(host);
+      const preview = sidebarPreviews.get(host);
+      if (!preview) return;
+      const { card } = preview;
+      previewSizeObserver?.unobserve(card);
+      card.removeAttribute("data-dream-lg-sidebar-preview");
+      card.removeAttribute("data-dream-lg-sidebar-preview-positioned");
+      card.style.removeProperty("--ds-sidebar-preview-x");
+      card.style.removeProperty("--ds-sidebar-preview-y");
+      card.style.removeProperty("--ds-sidebar-preview-max-width");
+      card.style.removeProperty("--ds-sidebar-preview-max-height");
+      sidebarPreviews.delete(host);
+    };
+    const positionSidebarPreview = ({ card, anchor, sidebar, kind }) => {
       const row = anchor.getBoundingClientRect();
       const side = sidebar.getBoundingClientRect();
-      const box = card.getBoundingClientRect();
-      const right = side.right + 8;
-      const x = Math.max(8, Math.min(right, innerWidth - box.width - 8));
-      const bottom = Math.max(8, innerHeight - box.height - 8);
-      const y = Math.max(Math.min(side.top + 8, bottom), Math.min(row.top, bottom));
+      let box = card.getBoundingClientRect();
+      if (!box.width || !side.width || !row.width) return;
+      const followsTrigger = kind === "tooltip"
+        ? box.left >= 4 && box.bottom >= row.top - 12 && box.top <= row.bottom + 12
+        : box.left >= side.right - 4;
+      if (!card.hasAttribute("data-dream-lg-sidebar-preview-positioned") &&
+          followsTrigger && box.top >= side.top - 4 &&
+          box.right <= innerWidth && box.bottom <= innerHeight) return;
+      const gap = 8;
+      setStyleProperty(card, "--ds-sidebar-preview-max-width", `${Math.max(224, innerWidth - side.right - gap * 2)}px`);
+      setStyleProperty(card, "--ds-sidebar-preview-max-height", `${Math.max(0, innerHeight - side.top - gap * 2)}px`);
+      if (!card.hasAttribute("data-dream-lg-sidebar-preview-positioned")) {
+        card.setAttribute("data-dream-lg-sidebar-preview-positioned", "");
+      }
+      box = card.getBoundingClientRect();
+      const x = Math.max(gap, Math.min(side.right + gap, innerWidth - box.width - gap));
+      const bottom = Math.max(gap, innerHeight - box.height - gap);
+      const y = Math.max(Math.min(side.top + gap, bottom), Math.min(row.top, bottom));
       setStyleProperty(card, "--ds-sidebar-preview-x", `${x}px`);
       setStyleProperty(card, "--ds-sidebar-preview-y", `${y}px`);
-      card.setAttribute("data-dream-lg-sidebar-preview-positioned", "");
+    };
+    const bindSidebarPreview = (host, source) => {
+      if (!host.matches(":popover-open")) return false;
+      if (sidebarPreviews.has(host)) return true;
+      const card = host.matches(SIDEBAR_POPUP) ? host : host.querySelector(SIDEBAR_POPUP);
+      const sidebar = document.querySelector("aside.app-shell-left-panel");
+      if (!card || !sidebar) return false;
+      const name = getComputedStyle(card).positionAnchor;
+      const anchorName = name?.startsWith("--") ? name : getComputedStyle(host).positionAnchor;
+      const ids = [host.id, card.id].filter(Boolean);
+      const anchor = sidebar.contains(source) ? source : Array.from(sidebar.querySelectorAll(SIDEBAR_TRIGGER)).find(el =>
+        el.interestTargetElement === host || el.popoverTargetElement === host ||
+        ids.some(id => sidebarPopupTargets.some(attr =>
+          el.getAttribute(attr)?.split(/\s+/).includes(id)
+        )) || (anchorName?.startsWith("--") && getComputedStyle(el).anchorName?.split(",").some(value => value.trim() === anchorName))
+      );
+      if (!anchor) return false;
+      const kind = card.classList.contains("card-wbKLhh") ? "card" : "tooltip";
+      const preview = { card, anchor, sidebar, kind };
+      sidebarPreviews.set(host, preview);
+      card.setAttribute("data-dream-lg-sidebar-preview", kind);
+      positionSidebarPreview(preview);
+      previewSizeObserver?.observe(card);
+      return true;
     };
     const onSidebarPreviewToggle = (event) => {
       const host = event.target;
-      if (!host?.matches?.('[role="dialog"][popover="hint"]')) return;
+      if (!host?.matches?.("[popover]")) return;
       if (event.newState === "closed") {
-        if (relocatedPreview?.host === host) clearPreviewPosition();
+        clearPreviewPosition(host);
         return;
       }
-      if (previewFrame) cancelAnimationFrame(previewFrame);
-      const checkPlacement = () => {
-        if (!host.matches(":popover-open")) return;
-        const card = host.matches(SIDEBAR_PREVIEW) ? host : host.querySelector(SIDEBAR_PREVIEW);
-        const sidebar = document.querySelector("aside.app-shell-left-panel");
-        if (!card || !sidebar) return;
-        const name = card.style.positionAnchor;
-        const anchor = Array.from(sidebar.querySelectorAll('[interestfor], [style*="anchor-name"]')).find(
-          el => (host.id && el.getAttribute("interestfor") === host.id) || (name && el.style.anchorName === name)
-        );
-        if (!anchor) return;
-        const box = card.getBoundingClientRect();
-        const side = sidebar.getBoundingClientRect();
-        if (!box.width) return false;
-        if (box.left >= side.right - 4 && box.top >= side.top - 4 &&
-            box.right <= innerWidth && box.bottom <= innerHeight) return true;
-        clearPreviewPosition();
-        relocatedPreview = { host, card, anchor, sidebar };
-        positionSidebarPreview(card, anchor, sidebar);
-        previewSizeObserver?.observe(card);
-        return true;
-      };
-      if (checkPlacement() === false) {
-        previewFrame = requestAnimationFrame(() => {
-          previewFrame = 0;
-          checkPlacement();
-        });
-      }
+      if (bindSidebarPreview(host, event.source) || pendingSidebarPreviews.has(host)) return;
+      const frame = requestAnimationFrame(() => {
+        pendingSidebarPreviews.delete(host);
+        bindSidebarPreview(host, event.source);
+      });
+      pendingSidebarPreviews.set(host, frame);
     };
     const followSidebarPreview = () => {
-      if (!relocatedPreview) return;
-      const { host, card, anchor, sidebar } = relocatedPreview;
-      if (!anchor.isConnected || !host.matches(":popover-open")) clearPreviewPosition();
-      else positionSidebarPreview(card, anchor, sidebar);
+      for (const [host, preview] of sidebarPreviews) {
+        if (!preview.anchor.isConnected || !preview.card.isConnected || !host.matches(":popover-open")) {
+          clearPreviewPosition(host);
+        } else {
+          positionSidebarPreview(preview);
+        }
+      }
     };
     const previewSizeObserver = typeof ResizeObserver === "function"
       ? new ResizeObserver(followSidebarPreview) : null;
+    document.addEventListener("beforetoggle", onSidebarPreviewToggle, true);
     document.addEventListener("toggle", onSidebarPreviewToggle, true);
     document.addEventListener("scroll", followSidebarPreview, { capture: true, passive: true });
     window.addEventListener("resize", followSidebarPreview);
+    for (const host of document.querySelectorAll("[popover]:popover-open")) bindSidebarPreview(host);
 
     const domObs = new MutationObserver((records) => {
       let layoutChanged = false;
@@ -3155,22 +2935,29 @@ void main() {
           }
           if (rec.attributeName !== "aria-selected") continue;
         }
-        if (target.closest?.("#codex-dream-skin-plugin-host, #ds-lg-svg-defs, #ds-lg-fx-canvas, [contenteditable='true']")) continue;
+        if (target.closest?.("#codex-dream-skin-plugin-host, #ds-lg-svg-defs, #ds-lg-fx-canvas, .ProseMirror, [contenteditable='true']")) continue;
         if (target.closest?.(MENU_OVERLAY_SEL) || target.matches?.('[data-composer-navigation-target="add-context"]')) menuChanged = true;
         if (rec.type === "attributes") {
           const track = target.closest?.('[role="group"], [role="tablist"], [role="radiogroup"]');
-          if (track && activeSegTracks.has(track)) syncSegmentedTrack(track, true);
-          if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) controlsChanged = true;
-          if (rec.attributeName === "aria-busy" || rec.attributeName === "data-streaming" || rec.attributeName === "data-is-streaming" || rec.attributeName === "data-status" || rec.attributeName === "data-turn-status") controlsChanged = true;
+          if (track && activeSegTracks.has(track)) changedTracks.add(track);
+          const name = rec.attributeName;
+          if (name === "data-app-shell-active-page" || name === "inert" ||
+              (target.closest?.(BUSY_PAGE_SCOPE) && (name === "aria-busy" || BUSY_TURN_ATTRS.includes(name))) ||
+              ((target.closest?.(BUSY_COMPOSER_SCOPE) || target.closest?.(BUSY_TURN_SCOPE)) && target.matches('button, [role="button"]')) ||
+              ((name === "hidden" || name === "aria-hidden" || name === "data-testid") &&
+                (target.matches(BUSY_SIGNAL_SEL) || target.closest?.(BUSY_GOAL_SEL) ||
+                  (runningSurface && target.contains(runningSurface))))) controlsChanged = true;
+          if (name === "aria-label" && target.closest?.("[data-composer-rail]")) layoutChanged = true;
           if (rec.attributeName === "aria-expanded" || rec.attributeName === "data-composer-utility-bar-variant" || rec.attributeName === "data-app-shell-active-page" || rec.attributeName === "inert" || (rec.attributeName === "aria-pressed" && track)) layoutChanged = true;
           continue;
         }
-        if (target.closest?.(`[data-codex-composer-root], ${COMPOSER_SEL}`)) {
+        if (target.closest?.(BUSY_COMPOSER_SCOPE)) {
           controlsChanged = true;
           layoutChanged = true;
         }
         for (const n of [...rec.addedNodes, ...rec.removedNodes]) {
           if (n.nodeType !== 1 || n.matches("#ds-lg-svg-defs, #ds-lg-fx-canvas, #codex-dream-skin-plugin-host")) continue;
+          if (!controlsChanged && (n.matches(BUSY_SIGNAL_SEL) || n.querySelector(BUSY_SIGNAL_SEL))) controlsChanged = true;
           if (!n.matches(OPTICS_STRUCTURAL_SEL) && !n.querySelector(OPTICS_STRUCTURAL_SEL)) continue;
           layoutChanged = true;
           if (n.isConnected) syncBubbleNodes(n);
@@ -3187,19 +2974,18 @@ void main() {
         pruneBubbleNodes();
         queueBubbleLenses();
       }
-      if (controlsChanged) {
-        syncBusyState();
-      }
       if (layoutChanged || menuChanged) {
         refreshAllOptics();
         rescanSegTracks();
       }
+      // Read the current surface markers after structural changes have been applied.
+      if (controlsChanged) queueBusyState();
     });
     domObs.observe(document.body || root, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-current", "data-highlighted", "aria-selected", "aria-checked", "aria-pressed", "aria-label", "aria-expanded", "aria-busy", "aria-disabled", "disabled", "data-composer-utility-bar-variant", "data-state", "data-app-shell-active-page", "inert", "data-streaming", "data-is-streaming", "data-status", "data-turn-status"],
+      attributeFilter: ["aria-current", "data-highlighted", "aria-selected", "aria-checked", "aria-pressed", "aria-label", "aria-expanded", "aria-busy", "aria-disabled", "aria-hidden", "disabled", "hidden", "data-testid", "data-composer-utility-bar-variant", "data-state", "data-app-shell-active-page", "inert", ...BUSY_TURN_ATTRS],
     });
 
     syncSurfaceMarkers();
@@ -3211,8 +2997,18 @@ void main() {
     syncBusyState();
     refreshAllOptics();
 
-    let liveParamDebounce = 0;
-    let tileTuneSignature = "";
+    const resetPressAndFx = () => {
+      for (const el of new Set([...springNodes.keys(), activePress?.el])) {
+        if (!el) continue;
+        el.style.removeProperty("--ds-lg-press-scale");
+        pressStates.delete(el);
+      }
+      springNodes.clear();
+      activePress = null;
+      particles.length = 0;
+      hoverSheenAlpha = 0;
+      clearFx();
+    };
     const updateMotionMode = () => {
       const flags = resolveMotionFlags();
       reducedMotion = flags.reduced;
@@ -3225,14 +3021,6 @@ void main() {
       updateMotionMode();
       syncSvgLenses(false);
       if (messageRefractionState !== JSON.stringify(getMessageRefraction())) queueBubbleLenses();
-      const nextTileTuneSignature = JSON.stringify([resolveLgZone("sidebar"), resolveLgZone("cards")]);
-      if (nextTileTuneSignature !== tileTuneSignature) {
-        tileTuneSignature = nextTileTuneSignature;
-        clearTimeout(liveParamDebounce);
-        liveParamDebounce = setTimeout(() => {
-          if (!disposed) refreshGpuTiles();
-        }, 48);
-      }
     };
 
     const cleanupFn = () => {
@@ -3246,28 +3034,31 @@ void main() {
       cancelAnimationFrame(fxRaf);
       cancelAnimationFrame(springRaf);
       cancelAnimationFrame(segRaf);
-      cancelAnimationFrame(tileRaf);
       cancelAnimationFrame(opticsRaf);
       cancelAnimationFrame(bubbleRaf);
-      clearTimeout(busyStopTimer);
-      clearTimeout(settledTimer);
-      clearTimeout(settledFlashTimer);
-      root.removeAttribute("data-dream-lg-settled");
+      cancelAnimationFrame(busyFrame);
+      clearRunningComposer();
       root.removeAttribute("data-dream-lg-palette");
-      runningSurface?.removeAttribute("data-dream-lg-running");
-      runningRim?.remove();
-      document.removeEventListener("visibilitychange", syncBusyState);
+      document.removeEventListener("visibilitychange", onBusyVisibilityChange);
+      document.removeEventListener("beforetoggle", onSidebarPreviewToggle, true);
       document.removeEventListener("toggle", onSidebarPreviewToggle, true);
       document.removeEventListener("scroll", followSidebarPreview, true);
       window.removeEventListener("resize", followSidebarPreview);
-      if (previewFrame) cancelAnimationFrame(previewFrame);
-      clearPreviewPosition();
+      for (const host of pendingSidebarPreviews.keys()) clearPreviewPosition(host);
+      for (const host of sidebarPreviews.keys()) clearPreviewPosition(host);
+      previewSizeObserver?.disconnect();
       document.removeEventListener("input", onMenuInput);
       bubbleIntersection?.disconnect();
       for (const node of watchedBubbles) {
         releaseBubbleLens(node);
         node.removeAttribute("data-dream-lg-output-card");
         node.removeAttribute("data-dream-lg-user-bubble");
+      }
+      for (const { slot, activeEls } of slotNodes.values()) {
+        for (const el of activeEls) {
+          el.removeAttribute("data-dream-lg-filter");
+          el.style.removeProperty(slot.cssVar);
+        }
       }
       for (const node of document.querySelectorAll("[data-dream-lg-menu], [data-dream-lg-goal-rail], [data-dream-lg-goal-item], [data-dream-lg-composer]")) {
         node.removeAttribute("data-dream-lg-menu");
@@ -3278,7 +3069,6 @@ void main() {
         clearComposerOutline(node);
         node.style.removeProperty("--ds-lg-lens-attach");
       }
-      clearTimeout(liveParamDebounce);
       clearInterval(stopFallback);
       resizeObs?.disconnect();
       domObs.disconnect();
@@ -3289,10 +3079,6 @@ void main() {
       window.removeEventListener("pointerup", onPointerUpOrCancel);
       window.removeEventListener("pointercancel", onPointerUpOrCancel);
       window.removeEventListener("resize", sizeFxCanvas);
-      for (const u of allBlobUrls) URL.revokeObjectURL(u);
-      allBlobUrls.clear();
-      activeTileUrls.clear();
-      try { gl?.getExtension("WEBGL_lose_context")?.loseContext(); } catch {}
       clearHoverCard();
       delete window.__dsLgApplyLiveParams;
       delete window.__dsLgQueueOptics;
@@ -3315,17 +3101,20 @@ void main() {
   } catch (e) {}
 
   // === Live Optical Parameters Engine (0ms rAF + Multi-Zone updates across all themes) ===
-  const LIQUID_ZONES = ["composer", "slash", "attach", "bubble", "writing", "sidebar", "settings", "cards", "popover"];
+  const LIQUID_ZONES = ["composer", "rail", "slash", "attach", "bubble", "writing", "sidebar", "header", "settings", "cards", "popover", "studio"];
   const ZONE_OPTICS = {
-    composer: { hi: 0.16, mid: 0.050, lo: 0.105, blur: 1.8, rim: 0.22, darkHi: 0.13, darkMid: 0.19, darkLo: 0.25, darkRim: 0.26 },
-    slash:    { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.18, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
-    attach:   { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.18, darkHi: 0.36, darkMid: 0.46, darkLo: 0.52, darkRim: 0.25, darkTintPopover: true },
-    bubble:   { hi: 0.20, mid: 0.065, lo: 0.135, blur: 1.6, rim: 0.18, darkHi: 0.13, darkMid: 0.21, darkLo: 0.28, darkRim: 0.24 },
-    settings: { hi: 0.40, mid: 0.220, lo: 0.300, blur: 10.0, rim: 0.20, darkHi: 0.24, darkMid: 0.34, darkLo: 0.42, darkRim: 0.26 },
+    composer: { hi: 0.16, mid: 0.050, lo: 0.105, blur: 1.8, rim: 0.22, darkHi: 0.11, darkMid: 0.18, darkLo: 0.24, darkRim: 0.26 },
+    rail:     { hi: 0.16, mid: 0.055, lo: 0.110, blur: 1.5, rim: 0.24, darkHi: 0.12, darkMid: 0.18, darkLo: 0.24, darkRim: 0.26 },
+    slash:    { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, minBlur: 3.5, rim: 0.18, darkHi: 0.28, darkMid: 0.38, darkLo: 0.44, darkRim: 0.25, darkTint: ["28 35 52", "20 26 40", "14 18 28"] },
+    attach:   { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, minBlur: 3.5, rim: 0.18, darkHi: 0.28, darkMid: 0.38, darkLo: 0.44, darkRim: 0.25, darkTint: ["28 35 52", "20 26 40", "14 18 28"] },
+    bubble:   { hi: 0.20, mid: 0.065, lo: 0.135, blur: 1.6, rim: 0.18, darkHi: 0.12, darkMid: 0.20, darkLo: 0.28, darkRim: 0.24 },
+    settings: { hi: 0.40, mid: 0.220, lo: 0.300, blur: 10.0, minBlur: 6, rim: 0.20, darkHi: 0.20, darkMid: 0.30, darkLo: 0.38, darkRim: 0.26 },
     writing:  { hi: 0.24, mid: 0.075, lo: 0.155, blur: 3.2, rim: 0.18, darkHi: 0.12, darkMid: 0.22, darkLo: 0.30, darkRim: 0.24 },
     sidebar:  { hi: 0.20, mid: 0.068, lo: 0.130, blur: 3.6, rim: 0.17, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
+    header:   { hi: 0.20, mid: 0.035, lo: 0.105, blur: 1.4, rim: 0.13, darkHi: 0.065, darkMid: 0.09, darkLo: 0.14, darkRim: 0.17 },
     cards:    { hi: 0.22, mid: 0.075, lo: 0.145, blur: 4.0, rim: 0.17, darkHi: 0.11, darkMid: 0.19, darkLo: 0.24, darkRim: 0.22 },
-    popover:  { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, rim: 0.18, darkHi: 0.52, darkMid: 0.46, darkLo: 0.42, darkRim: 0.24, darkTintPopover: true },
+    popover:  { hi: 0.44, mid: 0.240, lo: 0.340, blur: 5.5, minBlur: 3.5, rim: 0.18, darkHi: 0.46, darkMid: 0.46, darkLo: 0.36, darkRim: 0.24, darkTint: ["28 35 52", "20 26 40", "14 18 28"] },
+    studio:   { hi: 0.64, mid: 0.420, lo: 0.520, blur: 18, rim: 0.16, darkHi: 0.72, darkMid: 0.58, darkLo: 0.66, darkRim: 0.24, darkTint: ["22 27 42", "14 18 29", "16 22 36"] },
   };
   const normalizeClientLiveParams = (raw = {}) => {
     const num = (v, min, max, d) => {
@@ -3339,7 +3128,7 @@ void main() {
         const zRaw = raw.zones[z];
         if (!zRaw || typeof zRaw !== "object" || Array.isArray(zRaw)) continue;
         const entry = {};
-        if (zRaw.transparency !== undefined) entry.transparency = num(zRaw.transparency, 15, 100, alphaFallback);
+        if (zRaw.transparency !== undefined && zRaw.transparency !== null) entry.transparency = num(zRaw.transparency, 0, 100, alphaFallback);
         if (zRaw.refractScale !== undefined) entry.refractScale = num(zRaw.refractScale, 0, 200, 100);
         if (zRaw.blurScale !== undefined) entry.blurScale = num(zRaw.blurScale, 0, 200, 100);
         if (zRaw.rimIntensity !== undefined) entry.rimIntensity = num(zRaw.rimIntensity, 0, 200, 100);
@@ -3409,29 +3198,22 @@ void main() {
     for (const z of LIQUID_ZONES) {
       const cfg = ZONE_OPTICS[z];
       const zp = resolveZoneEffective(p, z);
-      const zOp = Math.max(0.14, Math.min(2.8, (112 - zp.transparency) / 32));
-      const backing = cfg.backing ?? 0;
-      const surfaceAlpha = (alpha) => backing + (1 - backing) * alpha * zOp;
-      setStyleProperty(root, `--ds-lg-z-${z}-hi`, clampA(surfaceAlpha(cfg.hi)));
+      const surfaceAlpha = (alpha) => zp.transparency >= 80
+        ? alpha * (1 - (zp.transparency - 80) / 22)
+        : alpha + (Math.min(0.92, alpha * 3.2) - alpha) * (80 - zp.transparency) / 80;
+      setStyleProperty(root, `--ds-lg-z-${z}-hi`, clampA(surfaceAlpha(cfg.hi), 0.005));
       setStyleProperty(root, `--ds-lg-z-${z}-mid`, clampA(surfaceAlpha(cfg.mid), 0.005));
-      setStyleProperty(root, `--ds-lg-z-${z}-lo`, clampA(surfaceAlpha(cfg.lo)));
-      setStyleProperty(root, `--ds-lg-z-${z}-blur`, `${Math.max(0, cfg.blur * (zp.blurScale / 100)).toFixed(2)}px`);
+      setStyleProperty(root, `--ds-lg-z-${z}-lo`, clampA(surfaceAlpha(cfg.lo), 0.005));
+      const minBlur = cfg.minBlur ?? 0;
+      setStyleProperty(root, `--ds-lg-z-${z}-blur`, `${(minBlur + (cfg.blur - minBlur) * zp.blurScale / 100).toFixed(2)}px`);
       const baseRim = curShell === "dark" ? cfg.darkRim : cfg.rim;
       setStyleProperty(root, `--ds-lg-z-${z}-rim-a`, clampA(baseRim * zp.rimIntensity / 100, 0, 0.88));
+      setStyleProperty(root, `--ds-lg-z-${z}-rim-mult`, (zp.rimIntensity / 100).toFixed(2));
       if (curShell === "dark") {
-        if (zp.transparency === 80 && !backing) {
-          root.style.removeProperty(`--ds-lg-z-${z}-dark-hi`);
-          root.style.removeProperty(`--ds-lg-z-${z}-dark-mid`);
-          root.style.removeProperty(`--ds-lg-z-${z}-dark-lo`);
-        } else if (cfg.darkTintPopover) {
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, `rgb(28 35 52 / ${clampA(cfg.darkHi * zOp)})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, `rgb(20 26 40 / ${clampA(surfaceAlpha(cfg.darkMid))})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, `rgb(14 18 28 / ${clampA(surfaceAlpha(cfg.darkLo))})`);
-        } else {
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, `rgb(255 255 255 / ${clampA(cfg.darkHi * Math.max(0.35, zOp))})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, `rgb(14 18 28 / ${clampA(surfaceAlpha(cfg.darkMid))})`);
-          setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, `rgb(16 22 36 / ${clampA(surfaceAlpha(cfg.darkLo))})`);
-        }
+        const [hi, mid, lo] = cfg.darkTint || ["255 255 255", "14 18 28", "16 22 36"];
+        setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, `rgb(${hi} / ${clampA(surfaceAlpha(cfg.darkHi), 0.005)})`);
+        setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, `rgb(${mid} / ${clampA(surfaceAlpha(cfg.darkMid), 0.005)})`);
+        setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, `rgb(${lo} / ${clampA(surfaceAlpha(cfg.darkLo), 0.005)})`);
       } else {
         root.style.removeProperty(`--ds-lg-z-${z}-dark-hi`);
         root.style.removeProperty(`--ds-lg-z-${z}-dark-mid`);
@@ -3540,6 +3322,7 @@ void main() {
     }
 
     try { window.__dsLgApplyLiveParams?.(p); } catch {}
+    window.__dsStudioApplyOptics?.(p);
     try { window.__dsHarmonyApplyLiveParams?.(p); } catch {}
     return p;
   };
@@ -3570,16 +3353,19 @@ void main() {
       try { window.__dsPluginTeardown?.(); } catch {}
     }
     const ZONE_DETAILS = {
-      global: ["全局默认", "为还没有独立设置的区域提供默认值。"],
-      composer: ["消息输入框", "改变底部可以打字和发送的玻璃本体。它也包括首页同类输入框。"],
-      slash: ["斜杠 / 菜单", "改变在输入框键入 / 后打开的命令列表。"],
-      attach: ["加号 + 菜单", "改变输入框左下角 + 打开的添加文件与上下文菜单。"],
-      bubble: ["发送气泡", "改变你发出去的消息气泡。"],
-      writing: ["输出卡", "改变可复制的代码块、产物和审查卡的玻璃。"],
-      sidebar: ["左侧栏", "改变整块会话侧栏的底色、边缘和背景折射。"],
-      settings: ["原生设置", "改变 Codex 的设置面板及其中卡片的玻璃。"],
-      cards: ["界面卡片", "改变首页建议及对话中的状态卡片。"],
-      popover: ["弹出菜单", "改变会话三点菜单及其他弹窗，包括弹出的会话预览。"],
+      global: ["全局默认", "各区域会沿用这里的数值，直到你单独调节该区域的滑块。"],
+      composer: ["消息输入框", "首页和会话底部打字、发送消息的玻璃外框。"],
+      rail: ["输入框附属栏", "Codex 输入框上方的「此计算机／选择项目」栏，以及显示当前目标的胶囊。"],
+      slash: ["斜杠 / 菜单", "在输入框键入 / 后展开的命令列表。"],
+      attach: ["加号 + 菜单", "点输入框左下角的 + 后打开的添加文件与上下文菜单。"],
+      bubble: ["发送气泡", "对话里你发出的消息气泡。"],
+      writing: ["输出卡", "回复中的代码块、生成的内容和代码审查卡。"],
+      sidebar: ["左侧栏", "窗口左边显示会话、项目和导航的整块玻璃。"],
+      header: ["顶部栏", "窗口上方的标题区，以及会话顶部显示标题和工具的条带。"],
+      settings: ["原生设置", "从应用菜单打开的设置窗口和窗口内的设置卡片。"],
+      cards: ["界面卡片", "首页建议、项目按钮和会话中的状态卡片。"],
+      popover: ["弹出菜单", "模型、账号和三点菜单，以及侧栏的会话预览。"],
+      studio: ["悬浮调节面板", "你正在使用的调节面板，以及收起后的悬浮圆钮或胶囊。"],
     };
     const VALID_ZONES = ["global", ...LIQUID_ZONES];
     const initialUi = THEME.pluginUi || {};
@@ -3641,6 +3427,13 @@ void main() {
         resolve({ ok: false });
       }
     });
+    const commitLiveTune = (params) => {
+      clearTimeout(runtime.debounceCommit);
+      runtime.liveCommit = (runtime.liveCommit || Promise.resolve()).then(() =>
+        callRpc("setLiveParams", { themeId: THEME.id, params, commit: true })
+      );
+      return runtime.liveCommit;
+    };
 
     let host = document.getElementById(HOST_ID);
     let shadow = host?.shadowRoot || null;
@@ -3696,9 +3489,14 @@ void main() {
       });
     };
 
-    // Snell SVG map generator inside Shadow DOM so both Orb & Drawer have real edge refraction!
+    // Shadow-local filters serve the floating button and drawer.
     const SVG_NS = "http://www.w3.org/2000/svg";
     const XLINK_NS = "http://www.w3.org/1999/xlink";
+    const STUDIO_LENSES = [
+      { id: "ds-studio-lens-orb", baseScale: 8, w: 38, h: 38, radius: 19, bezel: 12 },
+      { id: "ds-studio-lens-pill", baseScale: 8, w: 156, h: 34, radius: 17, bezel: 11 },
+      { id: "ds-studio-lens-drawer", baseScale: 16, w: 470, h: 650, radius: 24, bezel: 20 },
+    ];
     const buildStudioLensUrl = (qw, qh, qr, qb) => {
       const c = document.createElement("canvas");
       const maxD = 160;
@@ -3746,7 +3544,7 @@ void main() {
           }
           const t = (-sdf) / bez;
           const edgeFade = Math.min(1, t / 0.14);
-          const mag = Math.pow(1 - t, 1.65) * (0.38 + 0.62 * edgeFade) * 0.88;
+          const mag = Math.pow(1 - t, 2.25) * (0.42 + 0.58 * edgeFade) * 0.92;
           d[idx] = Math.max(0, Math.min(255, Math.round(127.5 - nx * mag * 127.5)));
           d[idx + 1] = Math.max(0, Math.min(255, Math.round(127.5 - ny * mag * 127.5)));
           d[idx + 2] = 128;
@@ -3769,11 +3567,7 @@ void main() {
       svg.setAttribute("aria-hidden", "true");
       svg.style.cssText = "position:fixed;left:-9999px;top:-9999px;width:0;height:0;opacity:0;pointer-events:none;overflow:hidden;";
       const defs = document.createElementNS(SVG_NS, "defs");
-      for (const [id, scale, w, h, r, b] of [
-        ["ds-studio-lens-orb", 20, 40, 40, 20, 12],
-        ["ds-studio-lens-pill", 20, 152, 34, 17, 11],
-        ["ds-studio-lens-drawer", 22, 376, 510, 24, 18],
-      ]) {
+      for (const { id, baseScale, w, h, radius, bezel } of STUDIO_LENSES) {
         const f = document.createElementNS(SVG_NS, "filter");
         f.id = id;
         f.setAttribute("x", "0%");
@@ -3789,13 +3583,13 @@ void main() {
         feImg.setAttribute("width", "100%");
         feImg.setAttribute("height", "100%");
         feImg.setAttribute("preserveAspectRatio", "none");
-        const url = buildStudioLensUrl(w, h, r, b);
+        const url = buildStudioLensUrl(w, h, radius, bezel);
         feImg.setAttribute("href", url);
         feImg.setAttributeNS(XLINK_NS, "href", url);
         const feDisp = document.createElementNS(SVG_NS, "feDisplacementMap");
         feDisp.setAttribute("in", "SourceGraphic");
         feDisp.setAttribute("in2", "snell");
-        feDisp.setAttribute("scale", String(scale));
+        feDisp.setAttribute("scale", String(baseScale));
         feDisp.setAttribute("xChannelSelector", "R");
         feDisp.setAttribute("yChannelSelector", "G");
         f.append(feImg, feDisp);
@@ -3867,7 +3661,7 @@ void main() {
               <div class="zone-card preset-card">
                 <div class="zone-head">
                   <strong id="ds-zone-status">全局默认</strong>
-                  <button type="button" class="mini-reset" id="ds-reset-zone" hidden>重置本区</button>
+                  <button type="button" class="mini-reset" id="ds-reset-zone" hidden>本区恢复全局默认</button>
                 </div>
                 <div class="zone-chips" id="ds-zone-bar" role="group" aria-label="选择调校区域">
                   ${Object.entries(ZONE_DETAILS).map(([zone, [label]]) =>
@@ -3881,11 +3675,11 @@ void main() {
                 </div>
                 <div class="slider-stack">
                 ${[
-                  ["transparency","玻璃通透度","越高，越容易看见后方壁纸。",15,100,1],
-                  ["refractScale","边缘折射","越高，轮廓附近的背景偏移越明显。",0,200,5],
-                  ["blurScale","玻璃雾度","越高，透过玻璃看到的细节越柔和。",0,200,5],
-                  ["rimIntensity","边缘亮度","越高，轮廓处的内侧高光越亮。",0,200,5],
-                  ["fontWeightBoost","全局文字粗细","影响整个界面的文字，无论当前选中哪个区域。",-80,150,10],
+                  ["transparency","玻璃透明度","往右调，底色更淡，后面的壁纸或界面更容易看见。",0,100,1],
+                  ["refractScale","边缘折射","往右调，玻璃边缘后面的图案弯曲更明显。0% 关闭折射。",0,200,5],
+                  ["blurScale","背景模糊","往右调，透过玻璃看到的背景更模糊。",0,200,5],
+                  ["rimIntensity","边缘亮度","往右调，玻璃轮廓更亮、更容易看清。",0,200,5],
+                  ["fontWeightBoost","全局文字粗细","调整应用里的文字粗细，所有区域一起生效。",-80,150,10],
                 ].map(([key,label,desc,min,max,step]) => `
                   <div class="slider-row">
                     <div class="slider-head"><label for="ds-range-${key}">${label}</label><output class="val" id="ds-val-${key}" for="ds-range-${key}"></output></div>
@@ -3942,11 +3736,15 @@ void main() {
       shadow.appendChild(rootEl);
     };
 
+    let studioStyleSignature = "";
     const syncStyles = () => {
       const styleEl = shadow.querySelector("style[data-ds-studio-style]");
       if (!styleEl) return;
       const isDark = resolvedShell() === "dark";
       const accent = THEME.colors?.accent || (isDark ? "#8aa8ff" : "#4f6df5");
+      const signature = `${isDark}:${accent}`;
+      if (signature === studioStyleSignature) return;
+      studioStyleSignature = signature;
       styleEl.textContent = `
         :host {
           all: initial;
@@ -3961,23 +3759,32 @@ void main() {
         button { font-family: inherit; cursor: pointer; border: 0; background: none; color: inherit; }
         input { font-family: inherit; }
         .wrap {
+          --ds-studio-lens-orb: url(#ds-studio-lens-orb);
+          --ds-studio-lens-pill: url(#ds-studio-lens-pill);
+          --ds-studio-lens-drawer: url(#ds-studio-lens-drawer);
           --acc: ${accent};
           --fg: ${isDark ? "#eef3fb" : "#151d2e"};
           --muted: ${isDark ? "#9daabc" : "#56637b"};
           --rim: ${isDark ? "rgba(255, 255, 255, 0.24)" : "rgba(18, 28, 48, 0.16)"};
           --spec: ${isDark ? "rgba(255, 255, 255, 0.42)" : "rgba(255, 255, 255, 0.96)"};
+          --studio-ink-rgb: ${isDark ? "255 255 255" : "18 28 48"};
           --glass-drawer: ${isDark
-            ? "linear-gradient(156deg, rgba(22, 27, 42, 0.72), rgba(14, 18, 29, 0.58) 58%, rgba(16, 22, 36, 0.66))"
-            : "linear-gradient(156deg, rgba(255, 255, 255, 0.64), rgba(250, 252, 255, 0.42) 56%, rgba(246, 249, 255, 0.52))"};
+            ? "linear-gradient(156deg, var(--ds-lg-z-studio-dark-hi, rgb(22 27 42 / .72)), var(--ds-lg-z-studio-dark-mid, rgb(14 18 29 / .58)) 58%, var(--ds-lg-z-studio-dark-lo, rgb(16 22 36 / .66)))"
+            : "linear-gradient(156deg, rgb(255 255 255 / var(--ds-lg-z-studio-hi, .64)), rgb(250 252 255 / var(--ds-lg-z-studio-mid, .42)) 56%, rgb(246 249 255 / var(--ds-lg-z-studio-lo, .52)))"};
           --glass-fab: ${isDark
-            ? "linear-gradient(150deg, rgba(255, 255, 255, 0.18), rgba(18, 24, 38, 0.34) 60%, rgba(255, 255, 255, 0.10))"
-            : "linear-gradient(150deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.06) 56%, rgba(255, 255, 255, 0.18))"};
+            ? "linear-gradient(150deg, rgb(255 255 255 / calc(var(--ds-lg-z-studio-hi, .64) * .28)), rgb(18 24 38 / calc(var(--ds-lg-z-studio-mid, .42) * .81)) 60%, rgb(255 255 255 / calc(var(--ds-lg-z-studio-lo, .52) * .19)))"
+            : "linear-gradient(150deg, rgb(255 255 255 / calc(var(--ds-lg-z-studio-hi, .64) * .44)), rgb(255 255 255 / calc(var(--ds-lg-z-studio-mid, .42) * .14)) 56%, rgb(255 255 255 / calc(var(--ds-lg-z-studio-lo, .52) * .35)))"};
           --card: ${isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(255, 255, 255, 0.52)"};
           --card-hi: ${isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.80)"};
           position: fixed;
           inset: 0;
           pointer-events: none;
           color: var(--fg);
+        }
+        .wrap[data-studio-refraction="off"] {
+          --ds-studio-lens-orb: blur(0px);
+          --ds-studio-lens-pill: blur(0px);
+          --ds-studio-lens-drawer: blur(0px);
         }
         .fab {
           pointer-events: auto;
@@ -3993,10 +3800,10 @@ void main() {
           justify-content: center;
           color: var(--fg);
           background: var(--glass-fab);
-          border: 1px solid var(--rim);
-          backdrop-filter: url(#ds-studio-lens-orb) blur(1.4px) saturate(1.55) brightness(1.03);
-          -webkit-backdrop-filter: url(#ds-studio-lens-orb) blur(1.4px) saturate(1.55) brightness(1.03);
-          box-shadow: 0 12px 28px -6px rgba(12, 18, 34, ${isDark ? "0.48" : "0.20"}), inset 0 1.5px 1px var(--spec), inset 0 -1px 1px rgba(255,255,255,0.28);
+          border: 1px solid rgb(var(--studio-ink-rgb) / var(--ds-lg-z-studio-rim-a, .18));
+          backdrop-filter: var(--ds-studio-lens-orb, blur(0px)) blur(calc(var(--ds-lg-z-studio-blur, 18px) * .078)) saturate(1.55) brightness(1.03);
+          -webkit-backdrop-filter: var(--ds-studio-lens-orb, blur(0px)) blur(calc(var(--ds-lg-z-studio-blur, 18px) * .078)) saturate(1.55) brightness(1.03);
+          box-shadow: 0 12px 28px -6px rgba(12, 18, 34, ${isDark ? "0.48" : "0.20"});
           touch-action: none;
           will-change: transform;
           transition: width 220ms cubic-bezier(0.22, 1.18, 0.36, 1), padding 220ms ease, box-shadow 180ms ease;
@@ -4012,9 +3819,10 @@ void main() {
           -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
           -webkit-mask-composite: xor;
           mask-composite: exclude;
+          opacity: min(1, calc(.75 * var(--ds-lg-z-studio-rim-mult, 1)));
         }
         .fab:hover {
-          box-shadow: 0 16px 34px -6px rgba(12, 18, 34, ${isDark ? "0.58" : "0.26"}), inset 0 1.5px 1px #fff;
+          box-shadow: 0 16px 34px -6px rgba(12, 18, 34, ${isDark ? "0.58" : "0.26"});
         }
         .fab[data-mode="orb"] .fab-pill-body { display: none; }
         .fab[data-mode="orb"] .fab-orb-ico { display: inline-flex; align-items: center; justify-content: center; }
@@ -4023,8 +3831,8 @@ void main() {
           max-width: 196px;
           height: 34px;
           padding: 0 12px 0 10px;
-          backdrop-filter: url(#ds-studio-lens-pill) blur(1.4px) saturate(1.55) brightness(1.03);
-          -webkit-backdrop-filter: url(#ds-studio-lens-pill) blur(1.4px) saturate(1.55) brightness(1.03);
+          backdrop-filter: var(--ds-studio-lens-pill, blur(0px)) blur(calc(var(--ds-lg-z-studio-blur, 18px) * .078)) saturate(1.55) brightness(1.03);
+          -webkit-backdrop-filter: var(--ds-studio-lens-pill, blur(0px)) blur(calc(var(--ds-lg-z-studio-blur, 18px) * .078)) saturate(1.55) brightness(1.03);
         }
         .fab[data-mode="pill"] .fab-orb-ico { display: none; }
         .fab[data-mode="pill"] .fab-pill-body {
@@ -4052,10 +3860,10 @@ void main() {
           overflow: hidden;
           color: var(--fg);
           background: var(--glass-drawer);
-          border: 1px solid var(--rim);
-          backdrop-filter: url(#ds-studio-lens-drawer) blur(18px) saturate(1.52) brightness(1.02);
-          -webkit-backdrop-filter: url(#ds-studio-lens-drawer) blur(18px) saturate(1.52) brightness(1.02);
-          box-shadow: 0 28px 64px -12px rgba(10, 16, 30, ${isDark ? "0.68" : "0.28"}), inset 0 1.5px 1px var(--spec);
+          border: 1px solid rgb(var(--studio-ink-rgb) / var(--ds-lg-z-studio-rim-a, .18));
+          backdrop-filter: var(--ds-studio-lens-drawer, blur(0px)) blur(var(--ds-lg-z-studio-blur, 18px)) saturate(1.52) brightness(1.02);
+          -webkit-backdrop-filter: var(--ds-studio-lens-drawer, blur(0px)) blur(var(--ds-lg-z-studio-blur, 18px)) saturate(1.52) brightness(1.02);
+          box-shadow: 0 28px 64px -12px rgba(10, 16, 30, ${isDark ? "0.68" : "0.28"});
           will-change: transform;
         }
         .drawer-head {
@@ -4259,6 +4067,42 @@ void main() {
       w: Math.min(470, window.innerWidth - 24),
       h: Math.min(650, window.innerHeight - 64),
     });
+    const studioRoot = shadow.getElementById("ds-studio-root");
+    const studioGeometry = new Map();
+    const syncStudioOptics = (params) => {
+      const mult = resolveZoneEffective(params, "studio").refractScale / 100;
+      studioRoot.setAttribute("data-studio-refraction", mult > 0 ? "on" : "off");
+      for (const { id, baseScale, h, bezel } of STUDIO_LENSES) {
+        const filter = shadow.getElementById(id);
+        const geometry = studioGeometry.get(id);
+        const scale = liveLensScale(baseScale, Math.min(22, bezel * 1.08, (geometry?.h ?? h) * .26), mult);
+        const displacement = filter.lastElementChild;
+        if (displacement.getAttribute("scale") !== scale) displacement.setAttribute("scale", scale);
+      }
+    };
+    window.__dsStudioApplyOptics = syncStudioOptics;
+    syncStudioOptics(window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS);
+    const syncStudioLensGeometry = (fabDims, drawerDims) => {
+      const dimsByFilter = { "ds-studio-lens-drawer": drawerDims };
+      if (runtime.pillMode === "pill" && !fab.hidden) dimsByFilter["ds-studio-lens-pill"] = fabDims;
+      let changed = false;
+      for (const { id, w: initialW, h: initialH, radius, bezel } of STUDIO_LENSES) {
+        const dims = dimsByFilter[id];
+        if (!dims) continue;
+        const w = Math.max(24, Math.round(dims.w / 8) * 8);
+        const h = Math.max(24, Math.round(dims.h / 8) * 8);
+        const previous = studioGeometry.get(id) || { w: initialW, h: initialH };
+        if (previous.w === w && previous.h === h) continue;
+        const url = buildStudioLensUrl(w, h, radius, bezel);
+        if (!url) continue;
+        const image = shadow.getElementById(id).firstElementChild;
+        image.setAttribute("href", url);
+        image.setAttributeNS(XLINK_NS, "href", url);
+        studioGeometry.set(id, { w, h });
+        changed = true;
+      }
+      if (changed) syncStudioOptics(window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS);
+    };
 
     const applyFabTransform = (x, y, scale = 1) => {
       curFabPos = { x, y };
@@ -4275,6 +4119,7 @@ void main() {
       applyFabTransform(fp.x, fp.y);
 
       const dd = getDrawerDims();
+      syncStudioLensGeometry(fd, dd);
       // Anchor Drawer near Orb so morph feels physically attached, clamped inside safe viewport!
       const fabCenterX = fp.x + fd.w * 0.5;
       const fabCenterY = fp.y + fd.h * 0.5;
@@ -4398,7 +4243,7 @@ void main() {
     const syncMenuPreview = () => {
       const previewArea = shadow.getElementById("ds-menu-preview-area");
       const zone = runtime.selectedZone;
-      const previewZone = runtime.open && runtime.activeTab === "tune" && zone !== "global" ? zone : null;
+      const previewZone = runtime.open && runtime.activeTab === "tune" && zone !== "global" && zone !== "studio" ? zone : null;
       previewArea.hidden = !previewZone;
       if (menuPreview.getAttribute("data-dream-lg-optic-preview") === previewZone) return;
       if (previewZone) {
@@ -4659,6 +4504,9 @@ void main() {
       const zResetBtn = shadow.getElementById("ds-reset-zone");
       if (zStatus) zStatus.textContent = ZONE_DETAILS[zName][0];
       shadow.getElementById("ds-zone-description").textContent = ZONE_DETAILS[zName][1];
+      shadow.getElementById("ds-help-blurScale").textContent = ZONE_OPTICS[zName]?.minBlur
+        ? "往右调，透过玻璃看到的背景更模糊。这里保留少量模糊，避免两层文字重叠。"
+        : "往右调，透过玻璃看到的背景更模糊。";
       if (zResetBtn) zResetBtn.hidden = !hasCustomZone;
       shadow.querySelectorAll("[data-zone]").forEach((btn) => {
         const bZone = btn.dataset.zone;
@@ -4671,7 +4519,7 @@ void main() {
         const inp = shadow.querySelector(`[data-tune="${k}"]`);
         const valEl = shadow.getElementById(`ds-val-${k}`);
         const val = k === "fontWeightBoost" ? (cur.fontWeightBoost ?? 0) : (zEff[k] ?? DEFAULT_LIVE_PARAMS[k]);
-        if (inp && shadow.activeElement !== inp) inp.value = String(val);
+        if (inp && inp.value !== String(val)) inp.value = String(val);
         if (valEl) valEl.textContent = k === "fontWeightBoost" ? String(val) : `${val}%`;
       }
       const opState = s?.opticalPresets || { defaultPresetId: null, presets: [] };
@@ -4708,7 +4556,7 @@ void main() {
             runtime.selectedPresetId = p.id;
             const applied = applyLiveTuneRuntime(p.params);
             renderState();
-            const res = await callRpc("setLiveParams", { themeId: THEME.id, params: applied, commit: true });
+            const res = await commitLiveTune(applied);
             if (res?.ok) {
               runtime.state = res;
               renderState();
@@ -4785,12 +4633,13 @@ void main() {
 
       shadow.getElementById("ds-reset-zone")?.addEventListener("click", async () => {
         if (runtime.selectedZone === "global") return;
+        clearTimeout(runtime.debounceCommit);
         const base = window.__dsCurrentLiveParams || { ...DEFAULT_LIVE_PARAMS };
         const nextZones = { ...(base.zones || {}) };
         delete nextZones[runtime.selectedZone];
         const cur = applyLiveTuneRuntime({ ...base, zones: nextZones });
         renderState();
-        await callRpc("setLiveParams", { themeId: THEME.id, params: cur, commit: true });
+        await commitLiveTune(cur);
       });
 
       shadow.querySelectorAll("[data-tune]").forEach((inp) => {
@@ -4810,7 +4659,7 @@ void main() {
           const effVal = key === "fontWeightBoost" ? cur.fontWeightBoost : resolveZoneEffective(cur, runtime.selectedZone)[key];
           const valEl = shadow.getElementById(`ds-val-${key}`);
           if (valEl) valEl.textContent = key === "fontWeightBoost" ? String(effVal) : `${effVal}%`;
-          if (runtime.selectedZone !== "global") {
+          if (key !== "fontWeightBoost" && runtime.selectedZone !== "global") {
             const zBtn = shadow.querySelector(`[data-zone="${runtime.selectedZone}"]`);
             zBtn?.classList.add("customized");
             const zResetBtn = shadow.getElementById("ds-reset-zone");
@@ -4818,10 +4667,9 @@ void main() {
           }
         });
         inp.addEventListener("change", () => {
-          const cur = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
           clearTimeout(runtime.debounceCommit);
           runtime.debounceCommit = setTimeout(() => {
-            callRpc("setLiveParams", { themeId: THEME.id, params: cur, commit: true });
+            commitLiveTune(window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS);
           }, 40);
         });
       });
@@ -4831,7 +4679,7 @@ void main() {
           const base = window.__dsCurrentLiveParams || { ...DEFAULT_LIVE_PARAMS };
           const cur = applyLiveTuneRuntime({ ...base, motionMode: btn.dataset.motion || "spring" });
           renderState();
-          callRpc("setLiveParams", { themeId: THEME.id, params: cur, commit: true });
+          commitLiveTune(cur);
         });
       });
 
@@ -4839,7 +4687,7 @@ void main() {
         const base = window.__dsCurrentLiveParams || { ...DEFAULT_LIVE_PARAMS };
         const cur = applyLiveTuneRuntime({ ...base, particlesEnabled: Boolean(e.target.checked) });
         renderState();
-        callRpc("setLiveParams", { themeId: THEME.id, params: cur, commit: true });
+        commitLiveTune(cur);
       });
 
       shadow.getElementById("ds-reset-tune").addEventListener("click", async () => {
@@ -4971,6 +4819,7 @@ void main() {
       if (runtime.resizeHandler) window.removeEventListener("resize", runtime.resizeHandler);
       document.getElementById(HOST_ID)?.remove();
       delete window.__dsPluginRuntime;
+      delete window.__dsStudioApplyOptics;
       delete window.__dsPluginResolveRpc;
       delete window.__dsPluginOnSync;
       delete window.__dsPluginTeardown;
