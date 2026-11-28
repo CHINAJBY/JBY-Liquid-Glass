@@ -1,16 +1,18 @@
 ﻿[CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string]$ArchivePath,
+  [string]$ArchivePath = '',
+  [string]$SourceThemeId = '',
   [string]$StateRoot = (Join-Path $env:LOCALAPPDATA 'JBYLiquidGlass'),
   [switch]$ConvertToLiquidGlass,
+  [switch]$PreserveOriginal,
   [ValidateSet('none', 'codex', 'antigravity', 'both')][string]$Target = 'none'
 )
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Drawing
 
-if (-not (Test-Path -LiteralPath $ArchivePath -PathType Leaf)) {
-  throw "Archive not found: $ArchivePath"
+if (-not $ArchivePath -and -not $SourceThemeId) {
+  throw 'Either -ArchivePath or -SourceThemeId is required.'
 }
 
 function ConvertTo-RgbHex {
@@ -18,29 +20,33 @@ function ConvertTo-RgbHex {
   return ('#{0:x2}{1:x2}{2:x2}' -f [Math]::Max(0, [Math]::Min(255, $R)), [Math]::Max(0, [Math]::Min(255, $G)), [Math]::Max(0, [Math]::Min(255, $B)))
 }
 
-function Get-VibrantAccentColorsFromImage {
+function Get-WallpaperOpticsFromImage {
   param([Parameter(Mandatory = $true)][string]$ImagePath)
   $bmp = $null
   $thumb = $null
   try {
     $bmp = [System.Drawing.Bitmap]::new($ImagePath)
-    $thumb = [System.Drawing.Bitmap]::new($bmp, 32, 32)
+    $thumb = [System.Drawing.Bitmap]::new($bmp, 36, 36)
     $buckets = @{}
-    for ($y = 0; $y -lt 32; $y++) {
-      for ($x = 0; $x -lt 32; $x++) {
+    $lumSum = 0.0
+    $lumCount = 0
+    for ($y = 0; $y -lt 36; $y++) {
+      for ($x = 0; $x -lt 36; $x++) {
         $c = $thumb.GetPixel($x, $y)
         if ($c.A -lt 200) { continue }
+        $lum = (0.2126 * $c.R + 0.7152 * $c.G + 0.0722 * $c.B) / 255.0
+        $lumSum += $lum
+        $lumCount++
+        if ($lum -lt 0.14 -or $lum -gt 0.90) { continue }
         $maxC = [Math]::Max($c.R, [Math]::Max($c.G, $c.B))
         $minC = [Math]::Min($c.R, [Math]::Min($c.G, $c.B))
-        $lum = (0.2126 * $c.R + 0.7152 * $c.G + 0.0722 * $c.B) / 255.0
-        if ($lum -lt 0.14 -or $lum -gt 0.90) { continue }
         $sat = if ($maxC -gt 0) { ($maxC - $minC) / [double]$maxC } else { 0.0 }
-        if ($sat -lt 0.18) { continue }
+        if ($sat -lt 0.16) { continue }
         $qr = [int]([Math]::Floor($c.R / 24.0) * 24 + 12)
         $qg = [int]([Math]::Floor($c.G / 24.0) * 24 + 12)
         $qb = [int]([Math]::Floor($c.B / 24.0) * 24 + 12)
         $key = "$qr,$qg,$qb"
-        $weight = 1.0 + ($sat * 3.0)
+        $weight = 1.0 + ($sat * 3.2)
         if ($buckets.ContainsKey($key)) {
           $buckets[$key].Score += $weight
         } else {
@@ -48,16 +54,36 @@ function Get-VibrantAccentColorsFromImage {
         }
       }
     }
+    $avgLum = if ($lumCount -gt 0) { $lumSum / [double]$lumCount } else { 0.5 }
+    $appearance = if ($avgLum -lt 0.46) { 'dark' } else { 'light' }
     $sorted = @($buckets.Values | Sort-Object -Property Score -Descending)
     if ($sorted.Count -eq 0) {
-      return @{ Accent = '#4f6df5'; AccentAlt = '#7aa2ff' }
+      return @{
+        Appearance = $appearance
+        AvgLum = $avgLum
+        Accent = if ($appearance -eq 'dark') { '#7aa2ff' } else { '#4f6df5' }
+        AccentAlt = if ($appearance -eq 'dark') { '#b794f6' } else { '#6d8cff' }
+        Secondary = if ($appearance -eq 'dark') { '#93c5fd' } else { '#5b7cfa' }
+        Highlight = if ($appearance -eq 'dark') { '#f5c2e7' } else { '#3b5bdb' }
+      }
     }
     $primary = $sorted[0]
     $secondary = $null
+    $tertiary = $null
     for ($i = 1; $i -lt $sorted.Count; $i++) {
       $cand = $sorted[$i]
       $dist = [Math]::Abs($cand.R - $primary.R) + [Math]::Abs($cand.G - $primary.G) + [Math]::Abs($cand.B - $primary.B)
-      if ($dist -ge 72) { $secondary = $cand; break }
+      if ($null -eq $secondary -and $dist -ge 68) {
+        $secondary = $cand
+        continue
+      }
+      if ($null -ne $secondary -and $null -eq $tertiary) {
+        $dist2 = [Math]::Abs($cand.R - $secondary.R) + [Math]::Abs($cand.G - $secondary.G) + [Math]::Abs($cand.B - $secondary.B)
+        if ($dist -ge 54 -and $dist2 -ge 54) {
+          $tertiary = $cand
+          break
+        }
+      }
     }
     if ($null -eq $secondary) {
       $secondary = [pscustomobject]@{
@@ -66,16 +92,41 @@ function Get-VibrantAccentColorsFromImage {
         B = [int][Math]::Min(255, [Math]::Round($primary.B * 0.94 + 34))
       }
     }
+    if ($null -eq $tertiary) {
+      $tertiary = [pscustomobject]@{
+        R = [int][Math]::Min(255, [Math]::Round(($primary.R + $secondary.R) * 0.5 + 18))
+        G = [int][Math]::Min(255, [Math]::Round(($primary.G + $secondary.G) * 0.5 + 14))
+        B = [int][Math]::Min(255, [Math]::Round(($primary.B + $secondary.B) * 0.5 + 22))
+      }
+    }
+    $hiBoost = if ($appearance -eq 'dark') { 34 } else { -24 }
     return @{
+      Appearance = $appearance
+      AvgLum = $avgLum
       Accent = (ConvertTo-RgbHex -R $primary.R -G $primary.G -B $primary.B)
       AccentAlt = (ConvertTo-RgbHex -R $secondary.R -G $secondary.G -B $secondary.B)
+      Secondary = (ConvertTo-RgbHex -R $tertiary.R -G $tertiary.G -B $tertiary.B)
+      Highlight = (ConvertTo-RgbHex -R ($primary.R + $hiBoost) -G ($primary.G + $hiBoost) -B ($primary.B + $hiBoost))
     }
   } catch {
-    return @{ Accent = '#4f6df5'; AccentAlt = '#7aa2ff' }
+    return @{
+      Appearance = 'dark'
+      AvgLum = 0.45
+      Accent = '#6d8cff'
+      AccentAlt = '#a58cff'
+      Secondary = '#93c5fd'
+      Highlight = '#c4b5fd'
+    }
   } finally {
     if ($null -ne $thumb) { $thumb.Dispose() }
     if ($null -ne $bmp) { $bmp.Dispose() }
   }
+}
+
+function Test-HexColor {
+  param([string]$Value)
+  if (-not $Value) { return $false }
+  return ($Value.Trim() -match '^#[0-9a-fA-F]{6}$')
 }
 
 function Save-ThemeThumbJpeg {
@@ -134,34 +185,126 @@ function Save-ThemeThumbJpeg {
   }
 }
 
+function Build-PureLiquidGlassThemeObj {
+  param(
+    [Parameter(Mandatory = $true)]$SourceObj,
+    [Parameter(Mandatory = $true)][string]$TargetId,
+    [Parameter(Mandatory = $true)][string]$ImageName,
+    [Parameter(Mandatory = $true)][string]$ImagePath
+  )
+  $sampled = Get-WallpaperOpticsFromImage -ImagePath $ImagePath
+  $appearance = if ($SourceObj.appearance -in @('light', 'dark')) { [string]$SourceObj.appearance } else { $sampled.Appearance }
+
+  $srcColors = $SourceObj.colors
+  $accent = if ($srcColors -and (Test-HexColor ([string]$srcColors.accent))) { ([string]$srcColors.accent).Trim() } else { $sampled.Accent }
+  $accentAlt = if ($srcColors -and (Test-HexColor ([string]$srcColors.accentAlt)) -and (([string]$srcColors.accentAlt).Trim() -ine $accent)) { ([string]$srcColors.accentAlt).Trim() } else { $sampled.AccentAlt }
+  $secondary = if ($srcColors -and (Test-HexColor ([string]$srcColors.secondary))) { ([string]$srcColors.secondary).Trim() } else { $sampled.Secondary }
+  $highlight = if ($srcColors -and (Test-HexColor ([string]$srcColors.highlight))) { ([string]$srcColors.highlight).Trim() } else { $sampled.Highlight }
+
+  $baseName = if ($SourceObj.name) { ([string]$SourceObj.name).Trim() } else { $TargetId }
+  $lgName = if ($baseName -match '液态玻璃|Liquid\s*Glass') { $baseName } else { "$baseName · 液态玻璃" }
+  $baseSub = if ($SourceObj.brandSubtitle) { ([string]$SourceObj.brandSubtitle).Trim() } else { $TargetId.ToUpperInvariant() }
+  $lgSub = if ($baseSub -match '液态玻璃|LIQUID\s*GLASS') { $baseSub } else { "$baseSub · 液态玻璃" }
+
+  $fx = if ($SourceObj.art -and $null -ne $SourceObj.art.focusX) { [double]$SourceObj.art.focusX } else { 0.5 }
+  $fy = if ($SourceObj.art -and $null -ne $SourceObj.art.focusY) { [double]$SourceObj.art.focusY } else { 0.45 }
+
+  $cleanColors = if ($appearance -eq 'dark') {
+    [ordered]@{
+      background = '#0d111a'
+      panel = '#151b28'
+      panelAlt = '#1d2536'
+      accent = $accent
+      accentAlt = $accentAlt
+      secondary = $secondary
+      highlight = $highlight
+      text = '#f1f5fc'
+      muted = '#a6b3ca'
+      line = '#2f3a52'
+    }
+  } else {
+    [ordered]@{
+      background = '#f7f6f5'
+      panel = '#fefefe'
+      panelAlt = '#ece8e7'
+      accent = $accent
+      accentAlt = $accentAlt
+      secondary = $secondary
+      highlight = $highlight
+      text = '#1e1b18'
+      muted = '#686464'
+      line = '#d5d3d2'
+    }
+  }
+
+  return [ordered]@{
+    schemaVersion = 1
+    id = $TargetId
+    name = $lgName
+    brandSubtitle = $lgSub
+    image = $ImageName
+    appearance = $appearance
+    liquidGlass = $true
+    synthesizedFrom = if ($SourceObj.id) { [string]$SourceObj.id } else { '' }
+    art = [ordered]@{
+      focusX = $fx
+      focusY = $fy
+      safeArea = 'none'
+      taskMode = 'full'
+    }
+    colors = $cleanColors
+  }
+}
+
 $themesDir = Join-Path $StateRoot 'themes'
 $thumbDir = Join-Path $StateRoot 'thumb-cache'
 $activeCodexDir = Join-Path $StateRoot 'active-theme'
 $activeAgyFile = Join-Path $StateRoot 'antigravity\active-theme.json'
 New-Item -ItemType Directory -Force -Path $themesDir | Out-Null
 
-$stage = Join-Path ([System.IO.Path]::GetTempPath()) ('jby-zip-' + [guid]::NewGuid().ToString('N'))
+$stage = $null
 try {
-  New-Item -ItemType Directory -Force -Path $stage | Out-Null
-  Expand-Archive -LiteralPath $ArchivePath -DestinationPath $stage -Force
+  $themeRoot = ''
+  $rawId = ''
 
-  $themeRoot = $stage
-  if (-not (Test-Path -LiteralPath (Join-Path $themeRoot 'theme.json') -PathType Leaf)) {
-    $sub = Get-ChildItem -LiteralPath $stage -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'theme.json') -PathType Leaf } | Select-Object -First 1
-    if ($null -eq $sub) {
-      throw 'No theme.json found inside ZIP.'
+  if ($SourceThemeId) {
+    $cleanSrcId = $SourceThemeId.Trim()
+    if ($cleanSrcId -notmatch '^[a-zA-Z0-9._-]+$') {
+      throw "Invalid SourceThemeId: $SourceThemeId"
     }
-    $themeRoot = $sub.FullName
+    $themeRoot = Join-Path $themesDir $cleanSrcId
+    if (-not (Test-Path -LiteralPath (Join-Path $themeRoot 'theme.json') -PathType Leaf)) {
+      throw "Source theme not found: $cleanSrcId"
+    }
+    $rawId = $cleanSrcId
+    $ConvertToLiquidGlass = $true
+    $PreserveOriginal = $true
+  } else {
+    if (-not (Test-Path -LiteralPath $ArchivePath -PathType Leaf)) {
+      throw "Archive not found: $ArchivePath"
+    }
+    $stage = Join-Path ([System.IO.Path]::GetTempPath()) ('jby-zip-' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Force -Path $stage | Out-Null
+    Expand-Archive -LiteralPath $ArchivePath -DestinationPath $stage -Force
+
+    $themeRoot = $stage
+    if (-not (Test-Path -LiteralPath (Join-Path $themeRoot 'theme.json') -PathType Leaf)) {
+      $sub = Get-ChildItem -LiteralPath $stage -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'theme.json') -PathType Leaf } | Select-Object -First 1
+      if ($null -eq $sub) {
+        throw 'No theme.json found inside ZIP.'
+      }
+      $themeRoot = $sub.FullName
+    }
+    $rawId = [System.IO.Path]::GetFileNameWithoutExtension($ArchivePath)
   }
 
   $themeJsonPath = Join-Path $themeRoot 'theme.json'
   $themeObj = (Get-Content -LiteralPath $themeJsonPath -Raw -Encoding UTF8) | ConvertFrom-Json -ErrorAction Stop
-  if ($null -eq $themeObj) { throw 'Invalid theme.json inside ZIP.' }
+  if ($null -eq $themeObj) { throw 'Invalid theme.json.' }
 
-  $rawId = if ($themeObj.id) { [string]$themeObj.id } else { [System.IO.Path]::GetFileNameWithoutExtension($ArchivePath) }
-  $themeId = ($rawId.Trim() -replace '[^a-zA-Z0-9._-]', '-')
-  if (-not $themeId -or $themeId.StartsWith('.')) { $themeId = 'imported-' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
-  $themeObj | Add-Member -MemberType NoteProperty -Name 'id' -Value $themeId -Force
+  $baseRawId = if ($themeObj.id) { [string]$themeObj.id } else { $rawId }
+  $baseThemeId = ($baseRawId.Trim() -replace '[^a-zA-Z0-9._-]', '-')
+  if (-not $baseThemeId -or $baseThemeId.StartsWith('.')) { $baseThemeId = 'imported-' + [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() }
 
   $imageName = if ($themeObj.image) { [System.IO.Path]::GetFileName([string]$themeObj.image) } else { '' }
   $imagePath = if ($imageName) { Join-Path $themeRoot $imageName } else { '' }
@@ -170,68 +313,69 @@ try {
     if ($null -eq $fallbackImg) { throw 'No wallpaper image file found beside theme.json.' }
     $imageName = $fallbackImg.Name
     $imagePath = $fallbackImg.FullName
-    $themeObj | Add-Member -MemberType NoteProperty -Name 'image' -Value $imageName -Force
   }
 
-  $destDir = Join-Path $themesDir $themeId
-  New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-  Get-ChildItem -LiteralPath $destDir -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
-  Copy-Item -Path (Join-Path $themeRoot '*') -Destination $destDir -Recurse -Force
-  $destImagePath = Join-Path $destDir $imageName
-  $destThemeJsonPath = Join-Path $destDir 'theme.json'
-  $destCssPath = Join-Path $destDir 'theme.css'
-
+  $finalThemeId = $baseThemeId
   $isLg = $false
+
   if ($ConvertToLiquidGlass) {
     $isLg = $true
-    $themeObj | Add-Member -MemberType NoteProperty -Name 'liquidGlass' -Value $true -Force
-
-    if ($null -eq $themeObj.art) {
-      $artObj = [pscustomobject]@{ focusX = 0.5; focusY = 0.45; safeArea = 'none'; taskMode = 'full' }
-      $themeObj | Add-Member -MemberType NoteProperty -Name 'art' -Value $artObj -Force
-    } else {
-      $themeObj.art | Add-Member -MemberType NoteProperty -Name 'safeArea' -Value 'none' -Force
-      $themeObj.art | Add-Member -MemberType NoteProperty -Name 'taskMode' -Value 'full' -Force
+    # Preserve original theme if importing ZIP with -PreserveOriginal or synthesizing from existing library theme
+    if (-not $SourceThemeId -and $PreserveOriginal -and -not $baseThemeId.EndsWith('-liquid-glass')) {
+      $origDest = Join-Path $themesDir $baseThemeId
+      New-Item -ItemType Directory -Force -Path $origDest | Out-Null
+      Get-ChildItem -LiteralPath $origDest -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+      Copy-Item -Path (Join-Path $themeRoot '*') -Destination $origDest -Recurse -Force
+      $origFx = if ($themeObj.art -and $null -ne $themeObj.art.focusX) { [double]$themeObj.art.focusX } else { 0.5 }
+      $origFy = if ($themeObj.art -and $null -ne $themeObj.art.focusY) { [double]$themeObj.art.focusY } else { 0.45 }
+      $origThumbKey = $baseThemeId -replace '[^a-zA-Z0-9._-]', '_'
+      Save-ThemeThumbJpeg -SourceImagePath (Join-Path $origDest $imageName) -OutputPaths @(
+        (Join-Path $thumbDir ($origThumbKey + '.jpg')),
+        (Join-Path $thumbDir ('agy_' + $origThumbKey + '.jpg'))
+      ) -FocusX $origFx -FocusY $origFy
     }
 
-    if ($null -eq $themeObj.colors) {
-      $colorsObj = [pscustomobject]@{}
-      $themeObj | Add-Member -MemberType NoteProperty -Name 'colors' -Value $colorsObj -Force
-    }
-    $curAcc = if ($themeObj.colors.accent) { ([string]$themeObj.colors.accent).Trim() } else { '' }
-    $curAlt = if ($themeObj.colors.accentAlt) { ([string]$themeObj.colors.accentAlt).Trim() } else { '' }
-    if (-not $curAcc -or -not $curAlt -or ($curAcc -ieq $curAlt)) {
-      $sampled = Get-VibrantAccentColorsFromImage -ImagePath $destImagePath
-      if (-not $curAcc) { $themeObj.colors | Add-Member -MemberType NoteProperty -Name 'accent' -Value $sampled.Accent -Force }
-      $themeObj.colors | Add-Member -MemberType NoteProperty -Name 'accentAlt' -Value $(if ($curAlt -and ($curAlt -ine $curAcc)) { $curAlt } else { $sampled.AccentAlt }) -Force
+    if (-not $finalThemeId.EndsWith('-liquid-glass') -and $finalThemeId -ne 'harmony-liquid-glass-lunar') {
+      $finalThemeId = "$baseThemeId-liquid-glass"
     }
 
-    if (Test-Path -LiteralPath $destCssPath -PathType Leaf) {
-      $origCssPath = Join-Path $destDir 'theme.original.css'
-      Copy-Item -LiteralPath $destCssPath -Destination $origCssPath -Force
-      $cssRaw = [System.IO.File]::ReadAllText($destCssPath, [System.Text.Encoding]::UTF8)
-      $blockPattern = '(?is)(\[data-ds-part="(?:composer|sidebar|main)"\][^{]*\{)([^}]*)(\})'
-      $cleanedCss = [System.Text.RegularExpressions.Regex]::Replace($cssRaw, $blockPattern, {
-        param($m)
-        $head = $m.Groups[1].Value
-        $body = $m.Groups[2].Value
-        $tail = $m.Groups[3].Value
-        $body = [System.Text.RegularExpressions.Regex]::Replace($body, '(?is)(?:-webkit-)?backdrop-filter\s*:\s*[^;{}]*blur\(\s*(?:1\d|2\d|3\d|4\d)\s*px\s*\)[^;{}]*;?', '')
-        $body = [System.Text.RegularExpressions.Regex]::Replace($body, '(?is)background(?:-color)?\s*:\s*(?:#[0-9a-f]{3,8}|rgb\(\s*\d+[\s,]+\d+[\s,]+\d+\s*\))[^;{}]*;?', '')
-        return ($head + $body + $tail)
-      })
-      [System.IO.File]::WriteAllText($destCssPath, $cleanedCss, [System.Text.UTF8Encoding]::new($false))
+    $destDir = Join-Path $themesDir $finalThemeId
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+    Get-ChildItem -LiteralPath $destDir -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+
+    # Pure Liquid Glass synthesis: keep ONLY the wallpaper image (plus archive original theme.css for reference, NEVER load it!)
+    $destImagePath = Join-Path $destDir $imageName
+    Copy-Item -LiteralPath $imagePath -Destination $destImagePath -Force
+    $srcCssPath = Join-Path $themeRoot 'theme.css'
+    if (Test-Path -LiteralPath $srcCssPath -PathType Leaf) {
+      Copy-Item -LiteralPath $srcCssPath -Destination (Join-Path $destDir 'theme.original.css') -Force
     }
+
+    $lgObj = Build-PureLiquidGlassThemeObj -SourceObj $themeObj -TargetId $finalThemeId -ImageName $imageName -ImagePath $destImagePath
+    $destThemeJsonPath = Join-Path $destDir 'theme.json'
+    $jsonOut = ($lgObj | ConvertTo-Json -Depth 10) + "`r`n"
+    [System.IO.File]::WriteAllText($destThemeJsonPath, $jsonOut, [System.Text.UTF8Encoding]::new($false))
+    $fx = [double]$lgObj.art.focusX
+    $fy = [double]$lgObj.art.focusY
+    $finalName = [string]$lgObj.name
   } else {
-    $isLg = [bool]($themeObj.liquidGlass -eq $true -or $themeId -eq 'harmony-liquid-glass-lunar' -or $themeId.EndsWith('-liquid-glass'))
+    $themeObj | Add-Member -MemberType NoteProperty -Name 'id' -Value $finalThemeId -Force
+    $themeObj | Add-Member -MemberType NoteProperty -Name 'image' -Value $imageName -Force
+    $destDir = Join-Path $themesDir $finalThemeId
+    New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+    Get-ChildItem -LiteralPath $destDir -Force | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+    Copy-Item -Path (Join-Path $themeRoot '*') -Destination $destDir -Recurse -Force
+    $destImagePath = Join-Path $destDir $imageName
+    $destThemeJsonPath = Join-Path $destDir 'theme.json'
+    $isLg = [bool]($themeObj.liquidGlass -eq $true -or $finalThemeId -eq 'harmony-liquid-glass-lunar' -or $finalThemeId.EndsWith('-liquid-glass'))
+    $jsonOut = ($themeObj | ConvertTo-Json -Depth 10) + "`r`n"
+    [System.IO.File]::WriteAllText($destThemeJsonPath, $jsonOut, [System.Text.UTF8Encoding]::new($false))
+    $fx = if ($themeObj.art -and $null -ne $themeObj.art.focusX) { [double]$themeObj.art.focusX } else { 0.5 }
+    $fy = if ($themeObj.art -and $null -ne $themeObj.art.focusY) { [double]$themeObj.art.focusY } else { 0.45 }
+    $finalName = if ($themeObj.name) { [string]$themeObj.name } else { $finalThemeId }
   }
 
-  $jsonOut = ($themeObj | ConvertTo-Json -Depth 10) + "`r`n"
-  [System.IO.File]::WriteAllText($destThemeJsonPath, $jsonOut, [System.Text.UTF8Encoding]::new($false))
-
-  $fx = if ($themeObj.art -and $null -ne $themeObj.art.focusX) { [double]$themeObj.art.focusX } else { 0.5 }
-  $fy = if ($themeObj.art -and $null -ne $themeObj.art.focusY) { [double]$themeObj.art.focusY } else { 0.45 }
-  $safeThumbKey = $themeId -replace '[^a-zA-Z0-9._-]', '_'
+  $safeThumbKey = $finalThemeId -replace '[^a-zA-Z0-9._-]', '_'
   Save-ThemeThumbJpeg -SourceImagePath $destImagePath -OutputPaths @(
     (Join-Path $thumbDir ($safeThumbKey + '.jpg')),
     (Join-Path $thumbDir ('agy_' + $safeThumbKey + '.jpg'))
@@ -241,7 +385,7 @@ try {
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $activeAgyFile) | Out-Null
     $agyActiveObj = [pscustomobject]@{
       schemaVersion = 1
-      themeId = $themeId
+      themeId = $finalThemeId
       customImage = $null
       customVideo = $null
     }
@@ -265,12 +409,15 @@ try {
 
   $res = [pscustomobject]@{
     ok = $true
-    themeId = $themeId
-    name = $(if ($themeObj.name) { [string]$themeObj.name } else { $themeId })
+    themeId = $finalThemeId
+    sourceThemeId = $baseThemeId
+    name = $finalName
     liquidGlass = $isLg
     target = $Target
   }
   Write-Output ($res | ConvertTo-Json -Compress)
 } finally {
-  Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+  if ($stage) {
+    Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }

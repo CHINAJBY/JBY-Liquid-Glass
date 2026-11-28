@@ -1059,6 +1059,31 @@ namespace JBYLiquidGlassApp
                     imgGrid.Children.Add(actBadge);
                 }
 
+                ThemeCardInfo captured = item;
+                if (!item.LiquidGlass)
+                {
+                    Button synthBtn = new Button();
+                    synthBtn.Content = "✨ 合成液态玻璃";
+                    synthBtn.HorizontalAlignment = HorizontalAlignment.Right;
+                    synthBtn.VerticalAlignment = VerticalAlignment.Bottom;
+                    synthBtn.Margin = new Thickness(6);
+                    synthBtn.Padding = new Thickness(8, 2, 8, 2);
+                    synthBtn.FontSize = 10.5;
+                    synthBtn.FontWeight = FontWeights.SemiBold;
+                    synthBtn.Foreground = Brushes.White;
+                    synthBtn.Background = BrushOf(Argb(228, 66, 114, 245));
+                    synthBtn.BorderBrush = BrushOf(Argb(210, 255, 255, 255));
+                    synthBtn.BorderThickness = new Thickness(1);
+                    synthBtn.Cursor = Cursors.Hand;
+                    synthBtn.ToolTip = "仅保留此主题壁纸并自动采样配色，生成全新液态玻璃主题（保留原版）";
+                    synthBtn.Click += delegate (object sBtn, RoutedEventArgs eBtn)
+                    {
+                        eBtn.Handled = true;
+                        SynthesizeLiquidGlassFromTheme(captured.Id, captured.Name);
+                    };
+                    imgGrid.Children.Add(synthBtn);
+                }
+
                 imgFrame.Child = imgGrid;
                 sp.Children.Add(imgFrame);
 
@@ -1081,7 +1106,6 @@ namespace JBYLiquidGlassApp
 
                 card.Child = sp;
 
-                ThemeCardInfo captured = item;
                 card.MouseLeftButtonUp += delegate { RunApplyCurrentApp(captured.Id); };
                 themeGridPanel.Children.Add(card);
             }
@@ -1232,10 +1256,20 @@ namespace JBYLiquidGlassApp
         private WrapPanel BuildOpticalControls()
         {
             opticalControls = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
-            opticalZone = new ComboBox { Width = 110, Margin = new Thickness(0, 6, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-            opticalZone.Items.Add(new ComboBoxItem { Tag = "composer", Content = "输入框" });
-            opticalZone.Items.Add(new ComboBoxItem { Tag = "slash", Content = "斜杠菜单 /" });
-            opticalZone.Items.Add(new ComboBoxItem { Tag = "attach", Content = "加号菜单 +" });
+            opticalZone = new ComboBox { Width = 155, Margin = new Thickness(0, 6, 10, 0), VerticalAlignment = VerticalAlignment.Center };
+            System.Windows.Automation.AutomationProperties.SetName(opticalZone, "选择要调节的界面位置");
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "composer", Content = "底部任务输入框" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "slash", Content = "输入 / 打开的菜单" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "attach", Content = "输入框的 + 号菜单" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "rail", Content = "紧贴输入框的工具栏" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "header", Content = "窗口顶部栏" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "sidebar", Content = "左侧会话栏" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "bubble", Content = "我发送的消息气泡" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "writing", Content = "助手回复区域" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "cards", Content = "首页卡片" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "popover", Content = "弹出菜单和会话预览" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "settings", Content = "应用设置面板" });
+            opticalZone.Items.Add(new ComboBoxItem { Tag = "studio", Content = "皮肤悬浮球与调节面板" });
             opticalZone.SelectedIndex = 0;
             opticalZone.SelectionChanged += delegate
             {
@@ -1243,19 +1277,43 @@ namespace JBYLiquidGlassApp
                 RefreshOpticalControls();
             };
             opticalControls.Children.Add(opticalZone);
-            AddOpticalSlider("transparency", "通透度", 100);
-            AddOpticalSlider("refractScale", "折射", 200);
-            AddOpticalSlider("blurScale", "模糊", 200);
-            AddOpticalSlider("rimIntensity", "边缘高光", 200);
+            AddOpticalSlider("transparency", "背景通透度", 100, "向右拖，玻璃后的图案更清楚。");
+            AddOpticalSlider("refractScale", "边缘折射", 200, "向右拖，背景线条经过玻璃边缘时弯得更明显。");
+            AddOpticalSlider("blurScale", "背景模糊", 200, "向右拖，透过玻璃看见的背景更模糊。");
+            AddOpticalSlider("rimIntensity", "边缘高光", 200, "向右拖，玻璃轮廓的亮边更明显。");
+            Button reset = new Button { Content = "此区域跟随全局", Padding = new Thickness(7, 3, 7, 3), Margin = new Thickness(0, 5, 0, 0) };
+            reset.Click += delegate { ResetSelectedOptics(); };
+            opticalControls.Children.Add(reset);
             return opticalControls;
         }
 
-        private void AddOpticalSlider(string key, string title, double maximum)
+        private void ResetSelectedOptics()
+        {
+            if (selectedTarget != "codex" || string.IsNullOrEmpty(activeCodexId)) return;
+            FlushOpticalChanges();
+            if (opticalPending.Count != 0) return;
+            string path = Path.Combine(stateRoot, "dream-skin-plugin.json");
+            try
+            {
+                Dictionary<string, object> cfg = JsonHelper.ReadDict(path) ?? new Dictionary<string, object>();
+                Dictionary<string, object> themes = JsonHelper.EnsureChildDict(cfg, "themes");
+                Dictionary<string, object> parameters = ReadCodexOptics(themes, activeCodexId);
+                if (!JsonHelper.EnsureChildDict(parameters, "zones").Remove(SelectedOpticalZone())) return;
+                themes[activeCodexId] = parameters;
+                cfg["schemaVersion"] = 1;
+                JsonHelper.WriteDictAtomic(path, cfg);
+                RefreshOpticalControls();
+            }
+            catch (Exception e) { footerHintText.Text = "区域复位失败：" + e.Message; }
+        }
+
+        private void AddOpticalSlider(string key, string title, double maximum, string hint)
         {
             StackPanel column = new StackPanel { Width = 122, Margin = new Thickness(0, 0, 8, 0) };
             TextBlock value = new TextBlock { FontSize = 11, Text = title };
-            Slider slider = new Slider { Minimum = 0, Maximum = maximum, TickFrequency = 5 };
+            Slider slider = new Slider { Minimum = 0, Maximum = maximum, TickFrequency = 5, ToolTip = hint };
             System.Windows.Automation.AutomationProperties.SetName(slider, title);
+            System.Windows.Automation.AutomationProperties.SetHelpText(slider, hint);
             slider.PreviewMouseLeftButtonDown += delegate { editingOpticalValues = true; };
             slider.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler(delegate
             {
@@ -1322,7 +1380,6 @@ namespace JBYLiquidGlassApp
                 {
                     int fallback = pair.Key == "transparency" ? 80 : 100;
                     int inherited = JsonHelper.GetInt(parameters, pair.Key, fallback);
-                    if (pair.Key == "blurScale" && (zoneName == "slash" || zoneName == "attach")) inherited = Math.Max(40, inherited);
                     pair.Value.Value = JsonHelper.GetInt(zone, pair.Key, inherited);
                 }
             }
@@ -1810,7 +1867,7 @@ namespace JBYLiquidGlassApp
             int pushIdx = importPushCombo != null ? importPushCombo.SelectedIndex : 0;
             string target = pushIdx == 0 ? "both" : (pushIdx == 1 ? selectedTarget : "none");
 
-            string args = "-NoProfile -ExecutionPolicy RemoteSigned -File \"" + importer + "\" -ArchivePath \"" + dlg.FileName + "\" -StateRoot \"" + stateRoot + "\" -Target " + target + (convertLg ? " -ConvertToLiquidGlass" : "");
+            string args = "-NoProfile -ExecutionPolicy RemoteSigned -File \"" + importer + "\" -ArchivePath \"" + dlg.FileName + "\" -StateRoot \"" + stateRoot + "\" -Target " + target + (convertLg ? " -ConvertToLiquidGlass -PreserveOriginal" : "");
             ProcessStartInfo psi = new ProcessStartInfo();
             psi.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe");
             psi.Arguments = args;
@@ -1834,6 +1891,38 @@ namespace JBYLiquidGlassApp
                         ? "已导入共享主题库" + (convertLg ? "（已自动转液态玻璃）" : "")
                         : "已完成导入并推送到 " + (target == "antigravity" ? "Antigravity" : "Codex"));
                 footerHintText.Text = msg;
+            }
+            RefreshStateAndGrid(true);
+        }
+
+        private void SynthesizeLiquidGlassFromTheme(string sourceThemeId, string sourceName)
+        {
+            string importer = Path.Combine(engineRoot, "scripts", "import-theme-zip.ps1");
+            if (!File.Exists(importer))
+            {
+                footerHintText.Text = "缺少合成脚本：" + importer;
+                return;
+            }
+            string target = selectedTarget == "antigravity" ? "antigravity" : "codex";
+            string args = "-NoProfile -ExecutionPolicy RemoteSigned -File \"" + importer + "\" -SourceThemeId \"" + sourceThemeId + "\" -StateRoot \"" + stateRoot + "\" -ConvertToLiquidGlass -PreserveOriginal -Target " + target;
+            ProcessStartInfo psi = new ProcessStartInfo();
+            psi.FileName = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe");
+            psi.Arguments = args;
+            psi.UseShellExecute = false;
+            psi.RedirectStandardOutput = true;
+            psi.RedirectStandardError = true;
+            psi.CreateNoWindow = true;
+            using (Process p = Process.Start(psi))
+            {
+                string outTxt = p.StandardOutput.ReadToEnd();
+                string errTxt = p.StandardError.ReadToEnd();
+                p.WaitForExit();
+                if (p.ExitCode != 0)
+                {
+                    MessageBox.Show("一键合成液态玻璃失败：\r\n" + errTxt, "JBY Liquid Glass", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return;
+                }
+                footerHintText.Text = "已为「" + sourceName + "」合成全新液态玻璃版本（原版已保留）并应用到当前端";
             }
             RefreshStateAndGrid(true);
         }

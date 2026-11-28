@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import {
   dreamSkinStateRoot,
   guardConfigPath,
@@ -1738,6 +1738,10 @@ async function listInstalledThemes(stateRoot) {
       });
     } catch {}
   }
+  const lgIds = new Set(list.filter((it) => it.isLiquidGlass).map((it) => it.folder));
+  for (const it of list) {
+    it.hasLiquidGlassVariant = it.isLiquidGlass || lgIds.has(`${it.folder}-liquid-glass`);
+  }
   const rank = (item) => (item.isHarmony ? 0 : item.isLiquidGlass ? 1 : item.appearance === "dark" ? 2 : 3);
   list.sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "zh-Hans-CN"));
   return list;
@@ -2026,6 +2030,53 @@ async function runWatch(options) {
           const syncState = await broadcastSync(null);
           console.log(`[dream-skin] hot-switched theme -> ${nextPayload.theme.id}`);
           await reply(syncState);
+          return;
+        }
+        if (action === "synthesizeLiquidGlass") {
+          const folderId = String(args.folder || args.themeId || "").trim();
+          if (!VALID_THEME_FOLDER.test(folderId)) throw new Error("Invalid source theme folder");
+          const scriptPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "import-theme-zip.ps1");
+          const psExe = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+          const synthRes = await new Promise((resolve, reject) => {
+            execFile(
+              psExe,
+              [
+                "-NoProfile", "-ExecutionPolicy", "RemoteSigned",
+                "-File", scriptPath,
+                "-SourceThemeId", folderId,
+                "-StateRoot", stateRoot,
+                "-ConvertToLiquidGlass",
+                "-PreserveOriginal",
+                "-Target", args.apply === false ? "none" : "codex",
+              ],
+              { windowsHide: true, timeout: 45000, maxBuffer: 1024 * 1024 },
+              (err, stdout, stderr) => {
+                if (err) return reject(new Error(String(stderr || err.message || "Synthesis failed").trim()));
+                try {
+                  const lines = String(stdout || "").trim().split(/\r?\n/).filter(Boolean);
+                  resolve(JSON.parse(lines[lines.length - 1] || "{}"));
+                } catch {
+                  resolve({ ok: true, themeId: folderId.endsWith("-liquid-glass") ? folderId : `${folderId}-liquid-glass` });
+                }
+              },
+            );
+          });
+          if (args.apply !== false) {
+            paused = false;
+            const nextPayload = await loadPayload(options.themeDir);
+            lastStrongThemeAuditAt = Date.now();
+            [lastPrefStamp, lastPluginCfgStamp] = await Promise.all([
+              readOptionalFileStamp(themePreferencesPath("win32")),
+              readOptionalFileStamp(pluginConfigPath("win32")),
+            ]);
+            await pushPayloadToSessions(nextPayload);
+            const syncState = await broadcastSync(null);
+            console.log(`[dream-skin] synthesized & applied Liquid Glass -> ${nextPayload.theme.id}`);
+            await reply({ ...syncState, synthesizedThemeId: synthRes?.themeId || nextPayload.theme.id });
+            return;
+          }
+          const syncState = await broadcastSync(null);
+          await reply({ ...syncState, synthesizedThemeId: synthRes?.themeId || "" });
           return;
         }
         if (action === "setLiveParams" || action === "resetThemeParams") {

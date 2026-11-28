@@ -256,3 +256,53 @@
 - **硬性规则**：
   - CDP 交互验收优先在目标页面上下文内派发 `PointerEvent({ bubbles: true, cancelable: true, composed: true })` + `.click()`，并将验证脚本写入临时 `.mjs` 文件执行，避免内联转义失真；
   - Windows PowerShell 命令统一按行分步执行并检查 `$LASTEXITCODE`，不使用 Bash 风格的 `&&`。
+
+### 37. Chromium Skia `feDisplacementMap` 负倍率向内折射、高分屏 DPR 单调防折痕与附着栏 `clip-path` 防透底（v4.5 彻底消除 Work/Codex 横杠）
+- **故障现象**：
+  1. ChatGPT Work 主输入框（`composerWork`）底边出现一条 10–14px 的异常拉伸亮色横杠（将下方 `workRail` 的顶边/阴影抽入主框底边）；Codex 主输入框（`composerCodex`）顶边出现对称的 4–5px 缝隙横杠；
+  2. 在 `devicePixelRatio = 2` 高分屏上，将折射方向改为向内后若 `scale` 仍高达 `20`，顶边与侧边出现明显倒影 V 型折痕；
+  3. 原地修改已有 `<feImage>` 的 `href` 属性时 Chromium 可能沿用旧缓存位图。
+- **根本原因**：
+  1. 原生 `workRail` / `codexRail` 会分别向主输入框下方/上方叠入 `4px`（原生不透明白底会遮挡，但在通透液态玻璃下直接暴露在主框 `backdrop-filter` 采样区内）；
+  2. 正数 `scale` 在 Chromium/Skia `SkDisplacementMapImageFilter` 中会触发向外采样的 backdrop 扩展并把附着栏像素拉入主框；改用**向内法线贴图（`127.5 - nx/ny`）+ 负 `scale`（`-Math.abs(scaleNum)`）**后，射线严格落在主框内部且不外扩采样；
+  3. 实际位移斜率受 `devicePixelRatio` 放大，高分屏下需满足 `0.5 * scale * (gain * exp / bezelPx) * dpr <= 0.75`（即 `monotonicLensCap()`），否则必定产生 V 型回折；
+  4. `workRail` / `codexRail` 严禁通过增加 `padding` / `margin` 拉长原生高度（会破坏原版 `41px` 视觉比例）。
+- **硬性规则**：
+  - `buildSnellMapDataUrl` 使用严格向内编码 `127.5 - nx/ny`，`setFilterOptics` 统一输出负 `scale`，所有槽位（`SHARED_FILTERS` / `LENS_SLOTS` / `bubbleLenses` / `STUDIO_LENSES`）均通过 `monotonicLensCap(bezelPx, heightPx, strengthPct)` 按 `window.devicePixelRatio` 封顶；
+  - 更新 `<feImage>` 时使用 `setFilterImageHref()` 替换新 `<feImage>` 节点以强制 Chromium 刷新滤镜贴图；
+  - `workRail` 与 `codexRail` 保持 100% 原生高度与边距，仅对叠入主框的 `4px` 隐藏边使用三侧负外扩裁剪：`workRail` 用 `clip-path: inset(4px -36px -36px -36px)`、`codexRail` 用 `clip-path: inset(-36px -36px 4px -36px)`，既 100% 消除双层透底又不裁切三侧外阴影；
+  - 鼠标边缘感应点光（`#ds-lg-fx-canvas`）必须按四角独立圆角 `[tl, tr, br, bl]` 描绘三侧开放圆角轮廓，并用 `opacity >= 0.08` 过滤隐形占位按钮（如未悬停的推荐关闭按钮），彻底杜绝 90° 矩形外溢光与幽灵方框。
+
+### 38. 社区 ZIP 主题纯液态玻璃自动/一键合成规范（归档旧 `theme.css`、严禁静态覆盖与隐式污染）
+- **故障现象**：直接导入社区主题 ZIP（如 `skirk-rain-rest-20261029`）后，界面仍显示社区自带的不透明深色面板与 `backdrop-filter: none`，无法变成通透液态玻璃；暗色模式下侧栏 `"ChatGPT"` 品牌字样偶发渲染为黑色看不清。
+- **根本原因**：社区 ZIP 的 `theme.css` 包含高优先级硬编码实底色与禁用 `backdrop-filter` 规则，且颜色配置含 `rgba(...)` 半透字符串导致液态玻璃引擎取色异常。
+- **硬性规则**：
+  - `scripts/import-theme-zip.ps1` 支持 `-SourceThemeId` + `-PreserveOriginal` 模式（同时保留原主题并生成 `*-liquid-glass` 变体），合成时**仅保留壁纸与视觉焦点**，通过 `Get-WallpaperOpticsFromImage` 自动采样明暗与主辅色生成干净 6 位十六进制 `colors` + `liquidGlass: true`，并将社区原 `theme.css` 归档为 `theme.original.css` 防止冲突；
+  - 桌面端管理器（`app/JBYLiquidGlass.cs`）与 ChatGPT 悬浮 Studio 主题库双端均提供 `✨ 合成液态玻璃` 一键按钮（由 `injector.mjs` 的 `synthesizeLiquidGlass` RPC 统一驱动）；
+  - 暗色模式下显式强制 `aside.app-shell-left-panel button[aria-label^="切换模式"] { color: var(--ds-text) !important; }`，确保 `"ChatGPT"` / `"Codex"` 品牌文字始终清晰可读。
+
+### 39. 【重大历史反复踩坑警示】严禁在外部全屏 `<canvas>` 或独立 DOM 叠加层上绘制任何卡片/菜单/输入框的边框光效（杜绝光效不贴边、内嵌方框、左偏内右偏外）
+- **历史反复失败记录**：本项目在两代不同功能上（早期输入框执行任务的绕框流光，以及 v4.0 引入的 `#ds-lg-fx-canvas` 鸿蒙 7 棱边点光与动态边缘流光）**反复复发同一类致命视觉缺陷**——光环并非紧贴玻璃卡片/菜单的真实圆角外边，而是变成卡片内部一个僵硬的直角小矩形、整框向上漂移，或者呈现「左侧光线陷进卡片里面、右侧光线戳到卡片外面」的诡异错位。
+- **四个叠加的架构级根因（为什么外部画布永远不可能贴合）**：
+  1. **Top Layer 堆叠层级倒置 + `backdrop-filter` 二次折射错位**：`#ds-lg-fx-canvas` 挂在 `<body>`（`z-index: 9998`），而 ChatGPT 所有原生菜单（右键、账号、额度、模式切换）使用 HTML `[popover]:popover-open`，渲染在浏览器的 **CSS Top Layer**（严格高于一切 `z-index`）。结果 `#ds-lg-fx-canvas` 的光圈实际画在弹窗**背后**，随后被弹窗自身的 `backdrop-filter: url("#ds-lg-lens-popover")` 折射位移扭曲——导致左侧光线被折进菜单内部、右侧光线偏出边框外侧；
+  2. **命中错误内层节点（`border-radius: 0px` 直角框）**：`GLASS_CARD_SEL` 命中了弹窗内部缩进 `5px` 且圆角为 `0px` 的 `[role="menu"]` 子容器，而不是外层 `22px` 圆角的 `[popover]:popover-open`，导致在圆角玻璃菜单里面硬生生画出一个直角矩形光框；
+  3. **静态缓存陈旧 `getBoundingClientRect()`**：`onPointerOver` / `scanNearbyGlass` / `scanAmbientSurfaces` 在弹窗入场动画、滚动或重排中途抓取一次矩形并冻结缓存，导致光框漂浮在旧坐标上与实体脱节；
+  4. **脱离宿主元素几何与裁剪**：外部 `<canvas>` 无法原生继承 `border-radius`、`corner-shape`、3 边开放裁剪或父级 `transform`。
+- **永久铁律（禁止任何未来改动违背）**：
+  - **彻底禁止在 `#ds-lg-fx-canvas` 或任何独立浮层 DOM 上绘制边框、光环、点光源或流光**（`#ds-lg-fx-canvas` 仅允许绘制点击释放瞬间的无边框涟漪/粒子）；
+  - 一切棱边点光源（`[data-dream-lg-pl="1"]`）、主题棱镜彩边（`buildFresnelRimGrad`）与执行任务绕框流光（`[data-dream-lg-running="active"]`）**必须 100% 绑定在宿主玻璃元素自身的 CSS `::after` 倒角蒙版层上**（`position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude;`），JS 仅在 rAF 中按实时 `getBoundingClientRect()` 写入局部 CSS 变量 `--ds-pl-x / --ds-pl-y / --ds-pl-a / --ds-pl-c0 / --ds-pl-c1`，从数学上保证 **0.00px 漂移、原生跟随 Top Layer、零内嵌方框**；
+  - `GLASS_CARD_SEL` 严禁匹配内层 `[role="menu"]`，只允许匹配真实的外层圆角玻璃壳（`[popover]:popover-open:not([role="tooltip"]):not([popover="hint"])`、`[data-radix-menu-content]`、`[role="dialog"]` 等）。
+
+### 40. 禁止硬编码紫色任务流光、禁止菜单悬停撑出水平滚动条闪退循环、Work/Codex 附着栏必须用圆弧互补 `clip-path: path(...)` 消除左右角缝
+- **故障现象**：
+  1. 任务执行中（Chat / Work / Codex）绕框光效无视橙色（Asuka）/蓝色（Alpha Lock）壁纸，永远锁死紫色且生硬缺外光晕；静止态玻璃边也因纯白梯度失去了主题棱镜彩边质感；
+  2. 打开右键/三点菜单悬停条目时菜单底部反复冒出黑灰水平滚动条并伴随抽搐闪退，且悬停胶囊整体右偏 `~5px`；
+  3. ChatGPT Work 下方 `workRail` 与 Codex 上方 `codexRail` 在与大圆角主框（`26px`）左右两侧衔接处出现明显三角缝隙。
+- **根本原因**：
+  1. `dream-skin.css` 的运行态流光被硬编码写死成 `rgb(147 85 230)` 等紫色；`buildFresnelRimGrad()` 仅输出纯白未混入 `--ds-lg-prism-a/b/c`；
+  2. 菜单项 `:hover { transform: translate3d(3px, 0, 0) }` 与 `capsule` 横向拉伸把条目推宽超出 `overflow: auto` 容器（`scrollWidth === clientWidth`），触发水平滚动条 → 高度变化触发 `scroll` 事件调用 `clearCapsule()` → 滚动条消失 → 悬停复触发的死循环；同时 `moveCapsule` 误把 `position: static` 的内层 `[role="menu"]` 当定位宿主且 `[role="menu"]` 未排除 `:not([popover] *)`；
+  3. 主框底/顶圆角为 `26px` 而附着栏左右缩进仅 `13px < 26px`，此前平直水平裁剪 `clip-path: inset(4px ...)` 在弧形转角段留下 `3.48px × 13px` 左右缺口。
+- **硬性规则**：
+  - 任务流光必须 100% 读取 `--ds-lg-prism-b / --ds-lg-prism-c / --ds-lg-prism-a / --ds-lg-accent-rgb` + 珍珠白高光核与双层 `drop-shadow` 大气外光晕（对齐 Antigravity 丝滑手感），严禁写死任何单一色相；`buildFresnelRimGrad()` 按 `dispersion` 融入主题棱镜色带；
+  - 菜单容器与内层 `[popover] [role="menu"]` 强制 `overflow-x: hidden !important`、排除双层壳并严禁在菜单项 `:hover` 使用横向 `translate3d` 撑宽容器；`moveCapsule` 必须挂载于真实的非 `static` 外层定位容器；
+  - `workRail` / `codexRail` 通过 `margin/padding` 保持原版可视高度不变但向主框圆角区延伸 `5px`，并由 `syncDockedRailClipPaths()` 动态按实时主框半径 `R`、左右缩进 `insetL/insetR` 与重叠量生成**精确圆弧互补 `clip-path: path(...)`**，实现左右零间隙、零双层透底、零裁剪阴影。

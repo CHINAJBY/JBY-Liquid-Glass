@@ -18,17 +18,18 @@ export const DEFAULT_LIVE_PARAMS = Object.freeze({
   rimIntensity: 130,
   // v4 10-Dimension Liquid Glass Optical Parameters
   // Group 1: 光学材质 (模糊 / 折射 / 强度 / 色散 / 染色)
+  glassStyle: "crystal",
   blur: 0,
   refract: 145,
-  strength: 128,
-  dispersion: 32,
+  strength: 132,
+  dispersion: 34,
   tint: 4,
   // Group 2: 光感亮边 (高光 / 亮边 / 对角 / 锐度 / 宽度)
-  specular: 118,
-  rimLight: 130,
+  specular: 122,
+  rimLight: 132,
   lightAngle: 135,
-  sharpness: 72,
-  bevelWidth: 100,
+  sharpness: 74,
+  bevelWidth: 115,
   // HarmonyOS 7 Light & Gravity Motion Controls
   motionMode: "spring",
   fxLightLevel: "balanced",
@@ -98,6 +99,9 @@ export function normalizeLiveParams(raw = {}, baseTransparency = 88) {
   const motionMode = ["spring", "lite", "off"].includes(src.motionMode)
     ? src.motionMode
     : DEFAULT_LIVE_PARAMS.motionMode;
+  const glassStyle = ["crystal", "smoked", "pure"].includes(src.glassStyle)
+    ? src.glassStyle
+    : DEFAULT_LIVE_PARAMS.glassStyle;
   const fxLightLevel = ["strong", "balanced", "weak"].includes(src.fxLightLevel)
     ? src.fxLightLevel
     : DEFAULT_LIVE_PARAMS.fxLightLevel;
@@ -121,6 +125,7 @@ export function normalizeLiveParams(raw = {}, baseTransparency = 88) {
     refractScale: refract,
     blurScale: blur,
     rimIntensity: rimLight,
+    glassStyle,
     blur,
     refract,
     strength: clampNum(src.strength, 0, 200, DEFAULT_LIVE_PARAMS.strength),
