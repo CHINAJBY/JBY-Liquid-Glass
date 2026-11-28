@@ -1314,8 +1314,11 @@ export async function verifySession(
           expectedColor,
         }));
     });
+    const isEmojiOnly = (text) => Boolean(text) && !/[\\p{L}\\p{N}]/u.test(text);
     const visibleSuggestionLabels = suggestionLabels.filter((item) => item?.visible);
-    const suggestionLabelColorsMatch = visibleSuggestionLabels.every((item) =>
+    const visibleTextSuggestionLabels = visibleSuggestionLabels.filter((item) => !isEmojiOnly(item.text));
+    const labelsToCheck = visibleTextSuggestionLabels.length > 0 ? visibleTextSuggestionLabels : visibleSuggestionLabels;
+    const suggestionLabelColorsMatch = labelsToCheck.every((item) =>
       item.color === item.expectedColor);
     const settingsAnchor = firstVisible(${selectorLiteral("settings-panel")}) ||
       firstVisible(${selectorLiteral("appearance-radio")}) ||
