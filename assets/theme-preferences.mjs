@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { resolveDefaultLiveParams } from "./optical-presets.mjs";
+import { LIQUID_ZONES, DEFAULT_LIVE_PARAMS, normalizeLiveParams, resolveDefaultLiveParams } from "./optical-presets.mjs";
 
 export function dreamSkinStateRoot(platform = process.platform, env = process.env, home = os.homedir()) {
   return platform === "win32"
@@ -21,18 +21,7 @@ export function guardConfigPath(platform = process.platform, env = process.env, 
   return path.join(dreamSkinStateRoot(platform, env, home), "guard-config.json");
 }
 
-export const LIQUID_ZONES = Object.freeze(["composer", "slash", "attach", "bubble", "writing", "sidebar", "settings", "cards", "popover"]);
-
-export const DEFAULT_LIVE_PARAMS = Object.freeze({
-  transparency: 80,
-  refractScale: 100,
-  blurScale: 100,
-  rimIntensity: 100,
-  motionMode: "spring",
-  particlesEnabled: true,
-  fontWeightBoost: 0,
-  zones: {},
-});
+export { LIQUID_ZONES, DEFAULT_LIVE_PARAMS, normalizeLiveParams };
 
 export const DEFAULT_GUARD_CONFIG = Object.freeze({
   schemaVersion: 1,
@@ -48,43 +37,6 @@ const clampNum = (value, min, max, fallback) => {
   return Math.round(Math.min(max, Math.max(min, num)));
 };
 
-const normalizeZoneParams = (raw) => {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const out = {};
-  if (raw.transparency !== undefined && raw.transparency !== null) out.transparency = clampNum(raw.transparency, 0, 100, 80);
-  if (raw.refractScale !== undefined && raw.refractScale !== null) out.refractScale = clampNum(raw.refractScale, 0, 200, 100);
-  if (raw.blurScale !== undefined && raw.blurScale !== null) out.blurScale = clampNum(raw.blurScale, 0, 200, 100);
-  if (raw.rimIntensity !== undefined && raw.rimIntensity !== null) out.rimIntensity = clampNum(raw.rimIntensity, 0, 200, 100);
-  return Object.keys(out).length ? out : null;
-};
-
-export function normalizeLiveParams(raw = {}, baseTransparency = 80) {
-  const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const fallbackAlpha = clampNum(baseTransparency, 0, 100, DEFAULT_LIVE_PARAMS.transparency);
-  const motionMode = ["spring", "lite", "off"].includes(src.motionMode)
-    ? src.motionMode
-    : DEFAULT_LIVE_PARAMS.motionMode;
-  const zones = {};
-  if (src.zones && typeof src.zones === "object" && !Array.isArray(src.zones)) {
-    for (const zid of LIQUID_ZONES) {
-      const z = normalizeZoneParams(src.zones[zid]);
-      if (z) zones[zid] = z;
-    }
-  }
-  return {
-    transparency: clampNum(src.transparency ?? fallbackAlpha, 0, 100, fallbackAlpha),
-    refractScale: clampNum(src.refractScale, 0, 200, DEFAULT_LIVE_PARAMS.refractScale),
-    blurScale: clampNum(src.blurScale, 0, 200, DEFAULT_LIVE_PARAMS.blurScale),
-    rimIntensity: clampNum(src.rimIntensity, 0, 200, DEFAULT_LIVE_PARAMS.rimIntensity),
-    motionMode,
-    particlesEnabled: typeof src.particlesEnabled === "boolean"
-      ? src.particlesEnabled
-      : DEFAULT_LIVE_PARAMS.particlesEnabled,
-    fontWeightBoost: clampNum(src.fontWeightBoost, -80, 150, DEFAULT_LIVE_PARAMS.fontWeightBoost),
-    zones,
-  };
-}
-
 const clampUnit = (value) => {
   if (value === null || value === undefined || value === "") return null;
   const num = Number(value);
@@ -95,6 +47,7 @@ const clampUnit = (value) => {
 export function normalizePluginUiState(raw = {}) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const activeTab = ["themes", "tune", "auto"].includes(src.activeTab) ? src.activeTab : "themes";
+  const tuneTab = ["material", "light", "motion"].includes(src.tuneTab) ? src.tuneTab : "material";
   const pillMode = src.pillMode === "pill" ? "pill" : "orb";
   const validZones = new Set(["global", ...LIQUID_ZONES]);
   const selectedZone = validZones.has(src.selectedZone) ? src.selectedZone : "global";
@@ -103,6 +56,7 @@ export function normalizePluginUiState(raw = {}) {
     pillMinimized: pillMode === "orb",
     panelOpen: Boolean(src.panelOpen),
     activeTab,
+    tuneTab,
     selectedZone,
     posX: clampUnit(src.posX),
     posY: clampUnit(src.posY),
@@ -126,7 +80,7 @@ export function normalizeGuardConfig(raw = {}) {
   };
 }
 
-const MAX_BYTES = 256 * 1024;
+const MAX_BYTES = 512 * 1024;
 const warned = new Set();
 
 async function readBoundedJson(filePath) {
@@ -267,13 +221,13 @@ export async function readThemeLiveParams(themeId, {
     const stored = pluginCfg.themes[themeId];
     const alpha = stored.transparency ?? explicitTransparency ?? defaultPreset.transparency;
     return {
-      params: normalizeLiveParams({ ...stored, transparency: alpha }, alpha),
+      params: normalizeLiveParams({ ...stored, transparency: alpha, tint: 100 - alpha }, alpha),
       ui: pluginCfg.ui,
     };
   }
   const baseTransparency = explicitTransparency ?? defaultPreset.transparency;
   return {
-    params: normalizeLiveParams({ ...defaultPreset, transparency: baseTransparency }, baseTransparency),
+    params: normalizeLiveParams({ ...defaultPreset, transparency: baseTransparency, tint: 100 - baseTransparency }, baseTransparency),
     ui: pluginCfg.ui,
   };
 }

@@ -2,20 +2,53 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-export const LIQUID_ZONES = Object.freeze(["composer", "slash", "attach", "bubble", "writing", "sidebar", "settings", "cards", "popover"]);
+export const LIQUID_ZONES = Object.freeze([
+  "composerChat", "composerWork", "workRail", "composerCodex", "codexRail",
+  "header", "switcher", "sidebar",
+  "bubble", "writing", "agentCard", "library", "cards",
+  "slash", "attach", "popover", "settings", "studio",
+  "composer", "rail",
+]);
 
 export const DEFAULT_LIVE_PARAMS = Object.freeze({
-  transparency: 80,
-  refractScale: 100,
-  blurScale: 100,
-  rimIntensity: 100,
+  // Legacy-compatible core fields (kept synced with v4 10-dim fields)
+  transparency: 96,
+  refractScale: 145,
+  blurScale: 0,
+  rimIntensity: 130,
+  // v4 10-Dimension Liquid Glass Optical Parameters
+  // Group 1: 光学材质 (模糊 / 折射 / 强度 / 色散 / 染色)
+  blur: 0,
+  refract: 145,
+  strength: 128,
+  dispersion: 32,
+  tint: 4,
+  // Group 2: 光感亮边 (高光 / 亮边 / 对角 / 锐度 / 宽度)
+  specular: 118,
+  rimLight: 130,
+  lightAngle: 135,
+  sharpness: 72,
+  bevelWidth: 100,
+  // HarmonyOS 7 Light & Gravity Motion Controls
   motionMode: "spring",
+  fxLightLevel: "balanced",
+  fxEdgeFlow: true,
+  fxLocalColorSampling: true,
+  springResponse: 13,
+  springDamping: 82,
+  fxMagneticHover: true,
+  fxFluidSwitcher: true,
+  fxPointLight: true,
+  fxPointLightIntensity: 125,
+  fxPressSpring: true,
+  fxCometFlow: true,
+  fxPopTransition: true,
   particlesEnabled: true,
   fontWeightBoost: 0,
   zones: {},
 });
 
-const MAX_BYTES = 256 * 1024;
+const MAX_BYTES = 512 * 1024;
 
 const clampNum = (value, min, max, fallback) => {
   const num = Number(value);
@@ -26,19 +59,48 @@ const clampNum = (value, min, max, fallback) => {
 const normalizeZoneParams = (raw) => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const out = {};
-  if (raw.transparency !== undefined && raw.transparency !== null) out.transparency = clampNum(raw.transparency, 0, 100, 80);
-  if (raw.refractScale !== undefined && raw.refractScale !== null) out.refractScale = clampNum(raw.refractScale, 0, 200, 100);
-  if (raw.blurScale !== undefined && raw.blurScale !== null) out.blurScale = clampNum(raw.blurScale, 0, 200, 100);
-  if (raw.rimIntensity !== undefined && raw.rimIntensity !== null) out.rimIntensity = clampNum(raw.rimIntensity, 0, 200, 100);
+  const hasTint = raw.tint !== undefined && raw.tint !== null;
+  const hasTrans = raw.transparency !== undefined && raw.transparency !== null;
+  if (hasTint) {
+    out.tint = clampNum(raw.tint, 0, 100, DEFAULT_LIVE_PARAMS.tint);
+    out.transparency = 100 - out.tint;
+  } else if (hasTrans) {
+    out.transparency = clampNum(raw.transparency, 0, 100, DEFAULT_LIVE_PARAMS.transparency);
+    out.tint = 100 - out.transparency;
+  }
+  const rawBlur = raw.blur ?? raw.blurScale;
+  if (rawBlur !== undefined && rawBlur !== null) {
+    out.blur = clampNum(rawBlur, 0, 200, DEFAULT_LIVE_PARAMS.blur);
+    out.blurScale = out.blur;
+  }
+  const rawRefract = raw.refract ?? raw.refractScale;
+  if (rawRefract !== undefined && rawRefract !== null) {
+    out.refract = clampNum(rawRefract, 0, 200, DEFAULT_LIVE_PARAMS.refract);
+    out.refractScale = out.refract;
+  }
+  const rawRim = raw.rimLight ?? raw.rimIntensity;
+  if (rawRim !== undefined && rawRim !== null) {
+    out.rimLight = clampNum(rawRim, 0, 200, DEFAULT_LIVE_PARAMS.rimLight);
+    out.rimIntensity = out.rimLight;
+  }
+  if (raw.strength !== undefined && raw.strength !== null) out.strength = clampNum(raw.strength, 0, 200, DEFAULT_LIVE_PARAMS.strength);
+  if (raw.dispersion !== undefined && raw.dispersion !== null) out.dispersion = clampNum(raw.dispersion, 0, 100, DEFAULT_LIVE_PARAMS.dispersion);
+  if (raw.specular !== undefined && raw.specular !== null) out.specular = clampNum(raw.specular, 0, 200, DEFAULT_LIVE_PARAMS.specular);
+  if (raw.lightAngle !== undefined && raw.lightAngle !== null) out.lightAngle = clampNum(raw.lightAngle, 0, 360, DEFAULT_LIVE_PARAMS.lightAngle);
+  if (raw.sharpness !== undefined && raw.sharpness !== null) out.sharpness = clampNum(raw.sharpness, 0, 100, DEFAULT_LIVE_PARAMS.sharpness);
+  if (raw.bevelWidth !== undefined && raw.bevelWidth !== null) out.bevelWidth = clampNum(raw.bevelWidth, 20, 200, DEFAULT_LIVE_PARAMS.bevelWidth);
   return Object.keys(out).length ? out : null;
 };
 
-export function normalizeLiveParams(raw = {}, baseTransparency = 80) {
+export function normalizeLiveParams(raw = {}, baseTransparency = 88) {
   const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const fallbackAlpha = clampNum(baseTransparency, 0, 100, DEFAULT_LIVE_PARAMS.transparency);
   const motionMode = ["spring", "lite", "off"].includes(src.motionMode)
     ? src.motionMode
     : DEFAULT_LIVE_PARAMS.motionMode;
+  const fxLightLevel = ["strong", "balanced", "weak"].includes(src.fxLightLevel)
+    ? src.fxLightLevel
+    : DEFAULT_LIVE_PARAMS.fxLightLevel;
   const zones = {};
   if (src.zones && typeof src.zones === "object" && !Array.isArray(src.zones)) {
     for (const zid of LIQUID_ZONES) {
@@ -46,15 +108,43 @@ export function normalizeLiveParams(raw = {}, baseTransparency = 80) {
       if (z) zones[zid] = z;
     }
   }
+  const tint = src.tint !== undefined && src.tint !== null
+    ? clampNum(src.tint, 0, 100, 100 - fallbackAlpha)
+    : 100 - clampNum(src.transparency ?? fallbackAlpha, 0, 100, fallbackAlpha);
+  const transparency = 100 - tint;
+  const blur = clampNum(src.blur ?? src.blurScale, 0, 200, DEFAULT_LIVE_PARAMS.blur);
+  const refract = clampNum(src.refract ?? src.refractScale, 0, 200, DEFAULT_LIVE_PARAMS.refract);
+  const rimLight = clampNum(src.rimLight ?? src.rimIntensity, 0, 200, DEFAULT_LIVE_PARAMS.rimLight);
+  const boolOr = (val, def) => (typeof val === "boolean" ? val : def);
   return {
-    transparency: clampNum(src.transparency ?? fallbackAlpha, 0, 100, fallbackAlpha),
-    refractScale: clampNum(src.refractScale, 0, 200, DEFAULT_LIVE_PARAMS.refractScale),
-    blurScale: clampNum(src.blurScale, 0, 200, DEFAULT_LIVE_PARAMS.blurScale),
-    rimIntensity: clampNum(src.rimIntensity, 0, 200, DEFAULT_LIVE_PARAMS.rimIntensity),
+    transparency,
+    refractScale: refract,
+    blurScale: blur,
+    rimIntensity: rimLight,
+    blur,
+    refract,
+    strength: clampNum(src.strength, 0, 200, DEFAULT_LIVE_PARAMS.strength),
+    dispersion: clampNum(src.dispersion, 0, 100, DEFAULT_LIVE_PARAMS.dispersion),
+    tint,
+    specular: clampNum(src.specular, 0, 200, DEFAULT_LIVE_PARAMS.specular),
+    rimLight,
+    lightAngle: clampNum(src.lightAngle, 0, 360, DEFAULT_LIVE_PARAMS.lightAngle),
+    sharpness: clampNum(src.sharpness, 0, 100, DEFAULT_LIVE_PARAMS.sharpness),
+    bevelWidth: clampNum(src.bevelWidth, 20, 200, DEFAULT_LIVE_PARAMS.bevelWidth),
     motionMode,
-    particlesEnabled: typeof src.particlesEnabled === "boolean"
-      ? src.particlesEnabled
-      : DEFAULT_LIVE_PARAMS.particlesEnabled,
+    fxLightLevel,
+    fxEdgeFlow: boolOr(src.fxEdgeFlow, DEFAULT_LIVE_PARAMS.fxEdgeFlow),
+    fxLocalColorSampling: boolOr(src.fxLocalColorSampling, DEFAULT_LIVE_PARAMS.fxLocalColorSampling),
+    springResponse: clampNum(src.springResponse, 8, 36, DEFAULT_LIVE_PARAMS.springResponse),
+    springDamping: clampNum(src.springDamping, 55, 100, DEFAULT_LIVE_PARAMS.springDamping),
+    fxMagneticHover: boolOr(src.fxMagneticHover, DEFAULT_LIVE_PARAMS.fxMagneticHover),
+    fxFluidSwitcher: boolOr(src.fxFluidSwitcher, DEFAULT_LIVE_PARAMS.fxFluidSwitcher),
+    fxPointLight: boolOr(src.fxPointLight, DEFAULT_LIVE_PARAMS.fxPointLight),
+    fxPointLightIntensity: clampNum(src.fxPointLightIntensity, 0, 200, DEFAULT_LIVE_PARAMS.fxPointLightIntensity),
+    fxPressSpring: boolOr(src.fxPressSpring, DEFAULT_LIVE_PARAMS.fxPressSpring),
+    fxCometFlow: boolOr(src.fxCometFlow, DEFAULT_LIVE_PARAMS.fxCometFlow),
+    fxPopTransition: boolOr(src.fxPopTransition, DEFAULT_LIVE_PARAMS.fxPopTransition),
+    particlesEnabled: boolOr(src.particlesEnabled, DEFAULT_LIVE_PARAMS.particlesEnabled),
     fontWeightBoost: clampNum(src.fontWeightBoost, -80, 150, DEFAULT_LIVE_PARAMS.fontWeightBoost),
     zones,
   };

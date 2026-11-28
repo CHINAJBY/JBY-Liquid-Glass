@@ -183,3 +183,76 @@
 - **硬性规则**：
   - 窗体激活必须先用 Win32 `IsIconic(hWnd)` 和 `IsZoomed(hWnd)` 判断状态：最小化时恢复（`-Maximize` 用 `3`），未最大化且要求最大化时用 `SW_SHOWMAXIMIZED (3)`，否则仅用 `SW_SHOW (5)`，**严禁对非最小化窗口调用 `SW_RESTORE (9)`**；
   - `start-dream-skin.ps1` 在 `$launchedWithCdp` 启动路径追加 `--start-maximized`、`Start-DreamSkinCodexDirect` 追加 `-WindowStyle Maximized`，并在 CDP 就绪及校验通过后调用 `Wait-DreamSkinCodexWindowMaximized` / `Invoke-DreamSkinCodexWindowActivation -Maximize`；同时 `tray-jby-liquid-glass.ps1` 在窗体从隐藏/关闭跃迁至新打开（`$guardHadVisibleWindow: $false -> $true`）时触发一次边缘最大化，兼顾任务栏从后台唤醒与手动缩放自由。
+
+---
+
+## 四、v4.0 ChatGPT 全景液态玻璃、鸿蒙 7 光感与物理动效重构踩坑复盘（Rules 28–36）
+
+本节沉淀 ChatGPT Desktop 全界面（聊天 / 工作 / Codex / Agent DIL 卡片 / 资料空间 / 设置 / Studio v4）光学与物理动效体系重构中实际复现并根治的关键坑点，覆盖材质、几何、光感、CSS 陷阱与工程部署全链路。
+
+### 28. 严禁用卡片面内「死板圆形单色光斑（`fillRect`）」冒充鸿蒙 7 光感，严禁静止态玻璃边涂成死白实线
+- **故障现象**：在 `#ds-lg-fx-canvas` 对指针所在卡片叠加径向渐变圆斑（`fillRect`/`fillG`）后，卡片表面出现一块僵硬的固定单色光斑；同时设置页卡片与弹窗默认模糊偏厚且边缘发白，整体显得“雾蒙蒙、死板不透亮”，与鸿蒙 7 沿边框流动的光学层次和纯水镜通透感背道而驰。
+- **根本原因**：
+  1. 将鸿蒙 7 的「边界点光源（PointLight）+ 多色谱边缘流光 + 环境局部取色」错误实现成了卡片面内贴图；
+  2. `resolveZoneEffective()` 曾将旧版全局 `zones.composer.blurScale` 透传继承给新拆分的独立输入区（`composerChat` / `composerWork` / `composerCodex`），导致新区域被动带上历史模糊底值。
+- **硬性规则**：
+  - 彻底删除卡片面内 `fillRect`/`fillG` 圆形光斑，仅在玻璃 `1.45px` 倒角边环绘制**主题多色谱动态边缘流光（`fxEdgeFlow`）+ 局部壁纸像素采样联动（`fxLocalColorSampling`，按实际 `cover` + `focusX/focusY` 映射采样每张卡片背后真实壁纸色块）+ 多表面邻近边缘点光源（`fxPointLight`）**，并提供鸿蒙 7 三档光感强度（`fxLightLevel: "strong" | "balanced" | "weak"`）；
+  - 静止态玻璃边缘保持纯净发光的中性自然折射亮边（无死板单色涂料、无不透明死白边框），全区默认 `0px` 水镜通透；`resolveZoneEffective()` 严禁将旧版 `zones.composer.blurScale` 向下污染新拆分区域。
+
+### 29. ChatGPT Work 与 Codex 附属栏必须「0px 贴合分明而非拆散分离」，彻底消除边框自折射
+- **故障现象**：
+  1. 早期工作模式外层 `[data-composer-rail]` 保留底色/边框并向主框下方缩进，导致主输入框的 `<feDisplacementMap>` 把附属栏上边框折射进主框底部背景，同时上下区域边界糊成一体；
+  2. 若改用 `translateY(+4px)` 强行拉开间隙，工作模式与 Codex 的原版阶梯贴合形态会被破坏（视觉断成两块），且 Codex 顶部「此计算机 / 选择项目」栏因未单独标记 `codexRail` 而丢失玻璃质感。
+- **根本原因**：原版工作模式（下方「选择项目 / 文件 / 插件」）与 Codex（上方「此计算机 / 选择项目」）均为「主框 + 0px 紧贴阶梯附属条」几何结构；只要外层包装有底色或贴合缝存在实边框，主框折射滤镜就会采样到隐藏边框产生自折射伪影。
+- **硬性规则**：
+  - 外层 `[data-composer-rail]` 一律清空背景、边框、阴影与 `backdrop-filter`，保持 `overflow: visible`；
+  - 工作模式直接将内层底部 `[data-composer-utility-rail]` 标记为 `data-dream-lg-zone="workRail"`（`border-radius: 0 0 18px 18px; border-top: 0` + 仅三边 `::after` 亮边 + 顶部接缝内阴影），Codex 直接将 `[data-composer-utility-rail][data-composer-rail-placement="above"]` 标记为 `data-dream-lg-zone="codexRail"`（`border-radius: 18px 18px 0 0; border-bottom: 0` + 仅三边 `::after` 亮边），实现「0px 紧贴不分离 + 零边框自折射 + 上下光学分明」；同时会话态底部输入框与首页共享同一厚实通透的玻璃基线，避免进入对话后变轻飘。
+
+### 30. 严禁覆盖 `span[class*="mode-toggle-track"]` 的 `position`（防止「聊天 | 工作」切换胶囊上下劈裂）
+- **故障现象**：顶部「聊天 | 工作」切换胶囊视觉上裂成上下两层——液态玻璃底座停在上方，按钮文字与高亮滑块掉到下方脱离底座。
+- **根本原因**：原生 DOM 通过 `span[class*="mode-toggle-track"]` 的 `position: absolute; inset: 0;` 作为背景层承载在按钮下方；皮肤样式误加 `position: relative !important` 将其拉回文档流并把按钮挤到下一行。
+- **硬性规则**：严禁修改 `span[class*="mode-toggle-track"]` 的 `position` 属性（保留原生 `absolute; inset: 0;`），`::after` 边环可直接相对该绝对定位容器铺满绘制，确保切换器始终为单一高通透水晶胶囊。
+
+### 31. 菜单悬停聚焦胶囊必须挂载在菜单容器内 `z-index: 0`，严禁浮在文字之上盖糊字体
+- **故障现象**：在模型选择菜单中悬停 `GPT-6.2 Astra` 等条目时，磨砂聚焦胶囊直接盖在文字顶层把黑字压成发白的糊影；且旧版跟随弹簧阻尼过高，移动光标时胶囊拖尾滞后，像“卡了没跟上”。
+- **根本原因**：此前未能把 Radix / 原生 `[popover]:popover-open` / `[role="menu"]` / `[role="listbox"]` 识别为 `menuHost`，导致 `data-dream-motion-overlay` 胶囊回退挂载到 `document.body` 并设 `z-index: 2147482990`，直接覆盖了菜单项文本。
+- **硬性规则**：
+  - 菜单聚焦胶囊必须以 `position: absolute; z-index: 0; pointer-events: none;` 作为 `firstChild` 挂载进当前菜单容器自身内部，且容器内所有菜单条目（`[role="menuitem"], [role="option"], [data-list-navigation-item="true"], button`）统一设置 `position: relative; z-index: 1`，确保文字始终清晰锐利位于磨砂玻璃胶囊之上；
+  - 胶囊跟随采用高响应连续弹簧（~95–110ms 到位）并叠加轻度速度形变，呈现从上一项顺滑“脱离→落位”到下一项的物理手感。
+
+### 32. 严格隔离垂直选择题 `[role="radiogroup"]` 与水平分段控件（杜绝 Agent 答题卡巨型椭圆畸变）
+- **故障现象**：Agent 交互回复（DIL 卡片）中的 A/B/C/D 垂直四选一单选组被渲染成巨大的横向椭圆气泡，边框切穿并严重干扰选项阅读。
+- **根本原因**：宽泛命中了全部 `[role="radiogroup"]` 并统一施加 `border-radius: 999px` 与水平滑块样式，未校验排布方向与多行高度。
+- **硬性规则**：
+  - 仅允许水平且高度 `<= 64px`、子项处于同一水平行（`|r1.top - r0.top| <= 12`）的分组启用 `999px` 分段胶囊与流体滑块；
+  - 垂直多选项 `[role="radiogroup"]` 标记 `data-dream-lg-radiogroup="vertical"` 并显式移除 `data-dream-lg-seg`，以 `border-radius: 16px` 圆角通透玻璃子卡样式呈现；DIL 卡片按 `outer` / `inner` 分层液态玻璃化，不再出现纯白割裂块。
+
+### 33. 严禁在 CSS `:is()` 内写前导组合符（如 `:is(> span, ...)`），资料空间半透纸页须保护真实 `<img>` 缩略图
+- **故障现象**：为资料空间（Library）文档预览页编写 `[data-space-preview-stage] :is(> span, [class~="bg-white"], ...)` 后，实窗中所有 Markdown 文档内页仍保持 100% 实心纯白，丝毫未变成 65% 半透水晶纸页；同时分类栏 `推荐 / 页面 / 幻灯片...` 未触发流体液滴滑块。
+- **根本原因**：
+  1. 按 CSS Selectors Level 4 规范，`:is()` 内部不允许带前导组合符的相对选择器（`> span`），Chromium 宽容解析会**静默丢弃**该分支且控制台无任何报错，导致文档纸页 `> span` 全部漏匹配；
+  2. 资料空间 `role="tablist"][aria-label="工件类型"]` 的每个 `[role="tab"]` 外包了一层 `<div>`，此前 `findActiveSegItem()` 与 `rescanSegTracks()` 仅检查 `track.children` 直接子元素，导致流体滑块未挂载；
+  3. 网页/图片卡片的 `> span` 内部承载着真实 `<img>` 缩略图，若不加过滤会对图片容器叠加半透明底。
+- **硬性规则**：
+  - 直接子代选择器必须独立拆写为标准语法：`[data-library-card] [data-space-preview-stage] > span:not(:has(img)), [data-library-card] [data-space-preview-stage] :is([class~="bg-white"], ...):not(:has(img))`（注意使用具体标签 `:has(img)`，严禁 `:has(*)`）；
+  - 分段控件查找工具 `getSegItems(track)` 需同时兼容直接子项与 `:scope > div > [role="tab"]`，且计算滑块位移时纳入 `track.scrollLeft`，保证资料空间分类栏与「聊天 | 工作」拥有一致的流体液滴滑块。
+
+### 34. 设置页三层结构开关 `[role="switch"]` 去矩形外框红线
+- **故障现象**：「设置 -> 通知」等子页的滑动开关外圈套着一层突兀的矩形边框或底色框，而非纯净圆形开关。
+- **根本原因**：ChatGPT 设置页开关为三层结构 `<button role="switch"><span><span></span></span></button>`，通用设置按钮选择器 `button[class*="border"]` 与 `[data-state="checked"][class*="rounded-"]` 误匹配了开关外层 `<button>`。
+- **硬性规则**：
+  - 设置面板所有通用按钮、选中态卡片样式必须显式排除 `:not([role="switch"]):not([role="switch"] *)`；
+  - 对 `[role="switch"]:has(> span > span)` 将外层 `<button>` 的背景、边框、阴影、内边距彻底清零并设为 `border-radius: 9999px`，仅由内嵌轨道与圆形水晶液滴滑钮承担视觉表现。
+
+### 35. 严防 Windows 子 Shell Job Object 回收 `injector.mjs --watch` 与双守护实例冲突
+- **故障现象**：资产同步后在自动化命令行中通过 `spawn(..., { detached: true })` 启动的 ChatGPT watcher 在该命令退出后被系统连带杀掉，导致实窗仍停留旧版注入代码；或人工启动的 watcher 与托盘自动守护并存产生双实例抢占。
+- **根本原因**：自动化命令执行环境在子 Shell 退出时会回收其 Job Object 内派生的后台子进程；同时系统托盘 `tray-jby-liquid-glass.ps1` 检测到无 `injector.mjs --watch` 后会自动拉起官方守护进程。
+- **硬性规则**：
+  - 双路径同步（`%LOCALAPPDATA%\JBYLiquidGlass\engine\assets` 与 `%LOCALAPPDATA%\Programs\JBYLiquidGlass\payload\assets`）后，必须通过 CDP 检查目标页面实际计算样式与 `injector.mjs --verify` 输出确认新代码真正热载入，切勿仅凭 `spawn` 返回 PID 判定生效；
+  - 始终保持端口 `9335` 下仅运行**唯一一个** `injector.mjs --watch` 进程（优先由托盘或独立 OS 进程承载），且严禁触碰 Antigravity 的 `antigravity-injector.mjs`（端口 `9235`）。
+
+### 36. 自动化 CDP 验收与 Windows PowerShell 脚本稳健性规范
+- **故障现象**：在 Electron 窗口被遮挡时调用 CDP `Input.dispatchMouseEvent` 容易长时间挂起超时；在 PowerShell 中直接串联 `&&` 或用 `node -e "..."` 传内联正则会导致引号/反斜杠被 Shell 吞没而报错。
+- **硬性规则**：
+  - CDP 交互验收优先在目标页面上下文内派发 `PointerEvent({ bubbles: true, cancelable: true, composed: true })` + `.click()`，并将验证脚本写入临时 `.mjs` 文件执行，避免内联转义失真；
+  - Windows PowerShell 命令统一按行分步执行并检查 `$LASTEXITCODE`，不使用 Bash 风格的 `&&`。
