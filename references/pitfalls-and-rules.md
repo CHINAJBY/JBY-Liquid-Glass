@@ -388,6 +388,18 @@
   - `LENS_SLOTS` 新增实时尺寸拟合的 `popover` 透镜槽（`ds-lg-lens-popover-live`，参数与 `sidebarPop` 1:1 对齐：`baseScale: 24, bezel: 12–18px`），并在 `beforetoggle(open)` 与 `OPTICS_STRUCTURAL_SEL` 中实时触发 `refreshAllOptics(0)`；
   - `ZONE_OPTICS.popover` 与 `sidebarPop` 对齐为 `{ hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0 }`，并删除 `dream-skin.css` 末尾针对弹出层的 `smoked` / `:not([data-dream-lg-style="pure"])` 旧阴影覆盖块。
 
+### 48. 【v6.2】ChatGPT 原生 DIL 交互卡片中文输入法（IME）残余拼音与删除跳光标误删根治（`DilImeGuard`）
+- **故障现象**（用户录屏 `11月29日.mp4` 实拍）：在 ChatGPT 对话内的 DIL 交互式练习卡片（`[data-dil-response] textarea`）中输入中文拼音并按空格确认汉字时，偶发出现部分拼音字母残留在汉字前面（如 `那它k'ke可能`）或刚确认的汉字瞬间被回滚成拼音；当移动光标到中间删除残留字母时，甚至连带把后边已打好的汉字一并删掉。
+- **实测根因（100% 为 ChatGPT 上游 DIL 引擎竞态缺陷，关闭皮肤 `backdrop-filter: none` 同样 100% 复现）**：
+  1. ChatGPT 原生 DIL `Textarea`（`function d`）采用受控写法 `value: (x == null || hasPendingEvent) ? local : x`，且**完全未处理 `compositionstart` / `compositionend`**：中文拼音每按一个字母（`k` → `ke` → `ke'n` → `ke'ne` → `ke'neng` → `可能`）都触发一次 `onChange` 并向异步沙盒 Worker 派发 RPC（单次往返 `300ms–2000ms`）；
+  2. 当最新 revision 触发 `CTX_COMPLETE` 令 `hasPendingEvent` 翻回 `false` 的瞬间，若上游 `props.value`（`x`）仍停留在前一个旧 revision（实测在 `t=8191ms -> 8195ms` 仅 4ms 窗口内，React 强行写入 `ta.value = "…ke'neng"` 覆盖已确认的 `"…可能"`）：
+     - 若发生在**拼音组合途中**，Chromium 一旦被脚本写入 `textarea.value`，会立刻打断当前 IME 组合，把 `k'ke` 永久固化成普通拉丁字母留在汉字前面；
+     - 若发生在**光标移至句中连按退格时**，脚本写入 `textarea.value = staleVal` 会强制把 `selectionStart / selectionEnd` 重置到**文本框最末尾**，导致紧接着的退格键把后面已打好的中文逐字删掉。
+- **硬性修复方案（`assets/renderer-inject.js` 顶层 `installDilImeGuard()`，全皮肤通用且 `cleanup()` 完整还原）**：
+  1. **组合态零 RPC 风暴**：在 `window` 捕获阶段（早于 React 根委托容器）监听 DIL 文本控件（`[data-dil-response] textarea/input`、`[data-d-component="textarea"|"input"]`）的 `compositionstart/update/end` 与 `input`，组合期间（`e.isComposing || st.composing`）调用 `e.stopImmediatePropagation()` 拦截中间拼音刷屏；待 `compositionend` 后通过 `queueMicrotask` 借助 React `_valueTracker` 仅派发**一次**最终汉字 `input` 事件（同时兼容同步补发 `input` 的输入法，不重复触发）；
+  2. **聚焦态过期回写防护与光标钉固**：惰性包装 DIL 控件实例上的 `value` 描述符（保留原 React `_valueTracker` 描述符并在卸载时无损恢复），聚焦且处于组合态、或收到用户已经输入/删除越过的历史旧值（`recentVals` 环形缓存）/ 活跃编辑窗口（`2200ms`）内的过期回写时直接拦截（保留真实 DOM 内容与光标位置），并在 `240ms` 后或 `focusout` 时自动尾部补齐同步（上限 `MAX_RESYNC_ATTEMPTS = 2` 防死循环），确保点击「提交」时 DIL Worker 100% 拿到最新文本；未聚焦时的程序重置/清空（如点击「清空/下一题」）与聚焦显式清空（`""`）完全放行；
+  3. 同步在 `onMenuInput` 首行增加 `if (event.isComposing) return;`，确保主聊天 `.ProseMirror` 组合期间也不触发任何多余光学刷新。
+
 
 ---
 

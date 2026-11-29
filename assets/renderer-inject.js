@@ -143,6 +143,7 @@
   let styleNode = null;
   let styleSheet = null;
   let harmonyCleanup = null;
+  let dilImeGuardCleanup = null;
 
   const now = () => typeof performance === "object" && typeof performance.now === "function"
     ? performance.now() : Date.now();
@@ -1138,6 +1139,10 @@
       try { harmonyCleanup(); } catch {}
       harmonyCleanup = null;
     }
+    if (typeof dilImeGuardCleanup === "function") {
+      try { dilImeGuardCleanup(); } catch {}
+      dilImeGuardCleanup = null;
+    }
     delete window.__harmonyLiquidEngineInstalled;
     delete window[STATE_KEY];
     return true;
@@ -1390,6 +1395,284 @@
     ensure({ root: true });
   }).catch(() => {});
   
+  // === ChatGPT DIL Textarea/Input IME Composition & Stale-Value Race Guard ===
+  // Upstream ChatGPT DIL controls (`[data-dil-response] textarea/input`) drive controlled
+  // `value: (x == null || hasPendingEvent) ? local : x` over an async sandbox worker
+  // (300ms-2000ms round-trip) without handling IME composition. Intermediate Pinyin
+  // keystrokes spam async RPCs and stale `x` echoes overwrite `el.value` mid-composition
+  // or mid-backspace (baking Latin letters before Chinese chars and resetting caret to the end).
+  const installDilImeGuard = () => {
+    const MAX_RECENT = 36;
+    const ACTIVE_EDIT_WINDOW_MS = 2200;
+    const TRAILING_SYNC_MS = 240;
+    const MAX_RESYNC_ATTEMPTS = 2;
+    const states = new WeakMap();
+    const patchedEls = new Set();
+
+    const isDilTextControl = (el) => {
+      if (!(el instanceof HTMLElement)) return false;
+      if (el.tagName !== "TEXTAREA") {
+        if (el.tagName !== "INPUT") return false;
+        const t = String(el.type || "text").toLowerCase();
+        if (!/^(text|search|email|url|tel|password|number|)$/.test(t)) return false;
+      }
+      return Boolean(el.closest?.("[data-dil-response]")) ||
+        el.matches?.('[data-d-component="textarea"], [data-d-component="input"]');
+    };
+
+    const getProtoValueDesc = (el) =>
+      Object.getOwnPropertyDescriptor(
+        el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype,
+        "value"
+      );
+
+    const recordRecent = (st, val) => {
+      const s = String(val ?? "");
+      if (st.recentVals.has(s)) st.recentVals.delete(s);
+      st.recentVals.add(s);
+      while (st.recentVals.size > MAX_RECENT) {
+        st.recentVals.delete(st.recentVals.values().next().value);
+      }
+    };
+
+    const readNativeVal = (el) => {
+      const d = getProtoValueDesc(el);
+      return d?.get ? String(d.get.call(el) ?? "") : String(el.value ?? "");
+    };
+
+    const getState = (el) => {
+      let st = states.get(el);
+      if (st) return st;
+      const initialVal = readNativeVal(el);
+      st = {
+        composing: false,
+        preCompVal: initialVal,
+        lastUserVal: initialVal,
+        lastUserEditAt: 0,
+        lastSyncedVal: initialVal,
+        recentVals: new Set([initialVal]),
+        pendingSyncTimer: 0,
+        lastBlockedNext: null,
+        resyncAttempts: 0,
+        dispatchingSynthetic: false,
+        prevOwnDesc: null,
+        patched: false,
+      };
+      states.set(el, st);
+      return st;
+    };
+
+    const dispatchSyncToReact = (el, st, sentinelVal) => {
+      if (!el.isConnected || st.composing || st.dispatchingSynthetic) return;
+      const cur = readNativeVal(el);
+      const tracker = el._valueTracker;
+      const prevSentinel = sentinelVal !== undefined && sentinelVal !== cur
+        ? sentinelVal
+        : (st.lastSyncedVal !== cur ? st.lastSyncedVal : (cur ? "" : "\u200b"));
+      if (tracker && typeof tracker.setValue === "function") {
+        try { tracker.setValue(String(prevSentinel ?? "")); } catch {}
+      }
+      st.lastSyncedVal = cur;
+      st.lastBlockedNext = null;
+      st.dispatchingSynthetic = true;
+      try {
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      } finally {
+        st.dispatchingSynthetic = false;
+      }
+    };
+
+    const scheduleTrailingSync = (el, st, staleNext) => {
+      if (st.pendingSyncTimer) clearTimeout(st.pendingSyncTimer);
+      st.lastBlockedNext = staleNext;
+      if (st.resyncAttempts >= MAX_RESYNC_ATTEMPTS) return;
+      st.pendingSyncTimer = setTimeout(() => {
+        st.pendingSyncTimer = 0;
+        if (!el.isConnected || st.composing) return;
+        const cur = readNativeVal(el);
+        if (st.lastBlockedNext !== null && cur !== st.lastBlockedNext && st.resyncAttempts < MAX_RESYNC_ATTEMPTS) {
+          st.resyncAttempts += 1;
+          dispatchSyncToReact(el, st, st.lastBlockedNext);
+        }
+      }, TRAILING_SYNC_MS);
+    };
+
+    const ensurePatched = (el) => {
+      const st = getState(el);
+      if (st.patched) return st;
+      const ownDesc = Object.getOwnPropertyDescriptor(el, "value");
+      if (ownDesc && !ownDesc.configurable) return st;
+      const protoDesc = getProtoValueDesc(el);
+      const baseGet = ownDesc?.get || protoDesc?.get;
+      const baseSet = ownDesc?.set || protoDesc?.set;
+      if (!baseGet || !baseSet) return st;
+      st.prevOwnDesc = ownDesc || null;
+      try {
+        Object.defineProperty(el, "value", {
+          configurable: true,
+          enumerable: ownDesc ? ownDesc.enumerable : false,
+          get() {
+            return baseGet.call(this);
+          },
+          set(nextRaw) {
+            const cur = String(baseGet.call(this) ?? "");
+            const next = String(nextRaw ?? "");
+            if (next === cur) return;
+            const focused = document.activeElement === this;
+            if (focused) {
+              if (st.composing) {
+                scheduleTrailingSync(this, st, next);
+                return;
+              }
+              const elapsed = now() - st.lastUserEditAt;
+              const isStaleHistory = st.recentVals.has(next);
+              const isActiveStaleWrite = elapsed >= 0 && elapsed < ACTIVE_EDIT_WINDOW_MS &&
+                (next !== "" || st.recentVals.has(""));
+              if (isStaleHistory || isActiveStaleWrite) {
+                scheduleTrailingSync(this, st, next);
+                return;
+              }
+            }
+            st.lastUserVal = next;
+            st.lastSyncedVal = next;
+            st.lastBlockedNext = null;
+            st.resyncAttempts = 0;
+            if (!focused) st.recentVals.clear();
+            recordRecent(st, next);
+            return baseSet.call(this, nextRaw);
+          },
+        });
+        st.patched = true;
+        patchedEls.add(el);
+      } catch {}
+      return st;
+    };
+
+    const onFocusIn = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = ensurePatched(el);
+      const cur = readNativeVal(el);
+      st.lastUserVal = cur;
+      st.lastSyncedVal = cur;
+      st.resyncAttempts = 0;
+      recordRecent(st, cur);
+    };
+
+    const onCompositionStart = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = ensurePatched(el);
+      const cur = readNativeVal(el);
+      st.composing = true;
+      st.preCompVal = cur;
+      st.lastUserVal = cur;
+      st.lastUserEditAt = now();
+      st.resyncAttempts = 0;
+      recordRecent(st, cur);
+      if (st.pendingSyncTimer) {
+        clearTimeout(st.pendingSyncTimer);
+        st.pendingSyncTimer = 0;
+      }
+    };
+
+    const onCompositionUpdate = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = ensurePatched(el);
+      st.composing = true;
+      st.lastUserEditAt = now();
+      recordRecent(st, readNativeVal(el));
+    };
+
+    const onCompositionEnd = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = ensurePatched(el);
+      st.composing = false;
+      const cur = readNativeVal(el);
+      st.lastUserVal = cur;
+      st.lastUserEditAt = now();
+      st.resyncAttempts = 0;
+      recordRecent(st, cur);
+      queueMicrotask(() => {
+        if (!el.isConnected || st.composing) return;
+        const latest = readNativeVal(el);
+        if (latest !== st.lastSyncedVal || st.lastBlockedNext !== null) {
+          dispatchSyncToReact(el, st, st.lastSyncedVal);
+        }
+      });
+    };
+
+    const onBeforeInput = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = ensurePatched(el);
+      recordRecent(st, readNativeVal(el));
+    };
+
+    const onInputCapture = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = ensurePatched(el);
+      if (st.dispatchingSynthetic) return;
+      const cur = readNativeVal(el);
+      st.lastUserVal = cur;
+      st.lastUserEditAt = now();
+      st.resyncAttempts = 0;
+      recordRecent(st, cur);
+      if (e.isComposing || st.composing) {
+        e.stopImmediatePropagation();
+        return;
+      }
+      st.lastSyncedVal = cur;
+    };
+
+    const onFocusOut = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = states.get(el);
+      if (!st) return;
+      st.composing = false;
+      if (st.pendingSyncTimer) {
+        clearTimeout(st.pendingSyncTimer);
+        st.pendingSyncTimer = 0;
+      }
+      const cur = readNativeVal(el);
+      if (cur !== st.lastSyncedVal || st.lastBlockedNext !== null) {
+        dispatchSyncToReact(el, st, st.lastBlockedNext ?? st.lastSyncedVal);
+      }
+    };
+
+    window.addEventListener("focusin", onFocusIn, true);
+    window.addEventListener("compositionstart", onCompositionStart, true);
+    window.addEventListener("compositionupdate", onCompositionUpdate, true);
+    window.addEventListener("compositionend", onCompositionEnd, true);
+    window.addEventListener("beforeinput", onBeforeInput, true);
+    window.addEventListener("input", onInputCapture, true);
+    window.addEventListener("focusout", onFocusOut, true);
+
+    return () => {
+      window.removeEventListener("focusin", onFocusIn, true);
+      window.removeEventListener("compositionstart", onCompositionStart, true);
+      window.removeEventListener("compositionupdate", onCompositionUpdate, true);
+      window.removeEventListener("compositionend", onCompositionEnd, true);
+      window.removeEventListener("beforeinput", onBeforeInput, true);
+      window.removeEventListener("input", onInputCapture, true);
+      window.removeEventListener("focusout", onFocusOut, true);
+      for (const el of patchedEls) {
+        const st = states.get(el);
+        if (st?.pendingSyncTimer) clearTimeout(st.pendingSyncTimer);
+        try {
+          if (st?.prevOwnDesc) Object.defineProperty(el, "value", st.prevOwnDesc);
+          else delete el.value;
+        } catch {}
+      }
+      patchedEls.clear();
+    };
+  };
+  try { dilImeGuardCleanup = installDilImeGuard(); } catch {}
+
   // === Unified JBY-Liquid-Glass v5 Engine (Monotonic Inward Snell + RGB Dispersion + HarmonyOS 7 Fluid Motion & Exit Blur) ===
   const LG_SVG_ID = "ds-lg-svg-defs";
   const LG_CANVAS_ID = "ds-lg-fx-canvas";
@@ -3014,6 +3297,7 @@ void main() {
     };
     window.__dsLgQueueOptics = () => refreshAllOptics(0);
     const onMenuInput = (event) => {
+      if (event.isComposing) return;
       const editor = event.target?.closest?.(MENU_EDITOR_SEL);
       if (!editor) return;
       const nextOwner = isSlashQuery(editor) ? editor : null;
