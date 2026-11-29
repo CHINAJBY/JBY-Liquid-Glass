@@ -6,7 +6,7 @@ export const LIQUID_ZONES = Object.freeze([
   "composerChat", "composerWork", "workRail", "composerCodex", "codexRail",
   "header", "switcher", "sidebar",
   "bubble", "writing", "agentCard", "library", "cards",
-  "slash", "attach", "popover", "settings", "studio",
+  "slash", "attach", "sidebarPop", "popover", "settings", "studio",
   "composer", "rail",
 ]);
 

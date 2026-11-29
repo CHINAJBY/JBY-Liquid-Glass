@@ -20,33 +20,68 @@ function ConvertTo-RgbHex {
   return ('#{0:x2}{1:x2}{2:x2}' -f [Math]::Max(0, [Math]::Min(255, $R)), [Math]::Max(0, [Math]::Min(255, $G)), [Math]::Max(0, [Math]::Min(255, $B)))
 }
 
+function ConvertTo-TintedTone {
+  param(
+    [double]$BaseR,
+    [double]$BaseG,
+    [double]$BaseB,
+    [double]$TargetLum,
+    [double]$ChromaMix = 0.34
+  )
+  $curLum = (0.2126 * $BaseR + 0.7152 * $BaseG + 0.0722 * $BaseB)
+  if ($curLum -lt 1.0) { $curLum = 1.0 }
+  $nr = $BaseR / $curLum
+  $ng = $BaseG / $curLum
+  $nb = $BaseB / $curLum
+  # Blend normalized chromatic tint with neutral gray to prevent muddy or neon casts
+  $mr = (1.0 - $ChromaMix) + $ChromaMix * $nr
+  $mg = (1.0 - $ChromaMix) + $ChromaMix * $ng
+  $mb = (1.0 - $ChromaMix) + $ChromaMix * $nb
+  $mLum = (0.2126 * $mr + 0.7152 * $mg + 0.0722 * $mb)
+  if ($mLum -lt 0.01) { $mLum = 1.0 }
+  $scale = ($TargetLum * 255.0) / $mLum
+  return (ConvertTo-RgbHex -R ([int][Math]::Round($mr * $scale)) -G ([int][Math]::Round($mg * $scale)) -B ([int][Math]::Round($mb * $scale)))
+}
+
 function Get-WallpaperOpticsFromImage {
   param([Parameter(Mandatory = $true)][string]$ImagePath)
   $bmp = $null
   $thumb = $null
   try {
     $bmp = [System.Drawing.Bitmap]::new($ImagePath)
-    $thumb = [System.Drawing.Bitmap]::new($bmp, 36, 36)
+    $grid = 44
+    $thumb = [System.Drawing.Bitmap]::new($bmp, $grid, $grid)
     $buckets = @{}
+    $lumList = New-Object System.Collections.Generic.List[double]
     $lumSum = 0.0
     $lumCount = 0
-    for ($y = 0; $y -lt 36; $y++) {
-      for ($x = 0; $x -lt 36; $x++) {
+    $atmR = 0.0; $atmG = 0.0; $atmB = 0.0; $atmW = 0.0
+    for ($y = 0; $y -lt $grid; $y++) {
+      for ($x = 0; $x -lt $grid; $x++) {
         $c = $thumb.GetPixel($x, $y)
         if ($c.A -lt 200) { continue }
         $lum = (0.2126 * $c.R + 0.7152 * $c.G + 0.0722 * $c.B) / 255.0
         $lumSum += $lum
         $lumCount++
-        if ($lum -lt 0.14 -or $lum -gt 0.90) { continue }
+        $lumList.Add($lum)
         $maxC = [Math]::Max($c.R, [Math]::Max($c.G, $c.B))
         $minC = [Math]::Min($c.R, [Math]::Min($c.G, $c.B))
         $sat = if ($maxC -gt 0) { ($maxC - $minC) / [double]$maxC } else { 0.0 }
-        if ($sat -lt 0.16) { continue }
+        # Sample atmospheric dark/midtone tint across the real artwork (for cohesive obsidian/pearl glass)
+        if ($lum -ge 0.06 -and $lum -le 0.68) {
+          $lumBonus = if ($lum -le 0.42) { 0.8 } else { 0.2 }
+          $aw = 0.6 + ($sat * 1.8) + $lumBonus
+          $atmR += $c.R * $aw
+          $atmG += $c.G * $aw
+          $atmB += $c.B * $aw
+          $atmW += $aw
+        }
+        if ($lum -lt 0.22 -or $lum -gt 0.90 -or $sat -lt 0.22) { continue }
         $qr = [int]([Math]::Floor($c.R / 24.0) * 24 + 12)
         $qg = [int]([Math]::Floor($c.G / 24.0) * 24 + 12)
         $qb = [int]([Math]::Floor($c.B / 24.0) * 24 + 12)
         $key = "$qr,$qg,$qb"
-        $weight = 1.0 + ($sat * 3.2)
+        $weight = (1.0 + ($sat * 4.5)) * (0.45 + $lum)
         if ($buckets.ContainsKey($key)) {
           $buckets[$key].Score += $weight
         } else {
@@ -55,54 +90,63 @@ function Get-WallpaperOpticsFromImage {
       }
     }
     $avgLum = if ($lumCount -gt 0) { $lumSum / [double]$lumCount } else { 0.5 }
-    $appearance = if ($avgLum -lt 0.46) { 'dark' } else { 'light' }
+    $lumArr = $lumList.ToArray()
+    [Array]::Sort($lumArr)
+    $p10 = if ($lumArr.Count -gt 10) { $lumArr[[int]($lumArr.Count * 0.10)] } else { 0.2 }
+    $p90 = if ($lumArr.Count -gt 10) { $lumArr[[int]($lumArr.Count * 0.90)] } else { 0.8 }
+    $dynamicRange = [Math]::Max(0.0, $p90 - $p10)
+    # High-contrast scenes with mid-low average luminance read far cleaner as dark obsidian glass
+    $appearance = if ($avgLum -lt 0.48 -or ($avgLum -lt 0.54 -and $dynamicRange -gt 0.58)) { 'dark' } else { 'light' }
     $sorted = @($buckets.Values | Sort-Object -Property Score -Descending)
     if ($sorted.Count -eq 0) {
-      return @{
-        Appearance = $appearance
-        AvgLum = $avgLum
-        Accent = if ($appearance -eq 'dark') { '#7aa2ff' } else { '#4f6df5' }
-        AccentAlt = if ($appearance -eq 'dark') { '#b794f6' } else { '#6d8cff' }
-        Secondary = if ($appearance -eq 'dark') { '#93c5fd' } else { '#5b7cfa' }
-        Highlight = if ($appearance -eq 'dark') { '#f5c2e7' } else { '#3b5bdb' }
+      $primary = if ($appearance -eq 'dark') { [pscustomobject]@{ R = 122; G = 162; B = 255 } } else { [pscustomobject]@{ R = 79; G = 109; B = 245 } }
+      $secondary = if ($appearance -eq 'dark') { [pscustomobject]@{ R = 183; G = 148; B = 246 } } else { [pscustomobject]@{ R = 109; G = 140; B = 255 } }
+      $tertiary = if ($appearance -eq 'dark') { [pscustomobject]@{ R = 147; G = 197; B = 253 } } else { [pscustomobject]@{ R = 91; G = 124; B = 250 } }
+    } else {
+      $primary = $sorted[0]
+      $secondary = $null
+      $tertiary = $null
+      for ($i = 1; $i -lt $sorted.Count; $i++) {
+        $cand = $sorted[$i]
+        $dist = [Math]::Abs($cand.R - $primary.R) + [Math]::Abs($cand.G - $primary.G) + [Math]::Abs($cand.B - $primary.B)
+        if ($null -eq $secondary -and $dist -ge 68) {
+          $secondary = $cand
+          continue
+        }
+        if ($null -ne $secondary -and $null -eq $tertiary) {
+          $dist2 = [Math]::Abs($cand.R - $secondary.R) + [Math]::Abs($cand.G - $secondary.G) + [Math]::Abs($cand.B - $secondary.B)
+          if ($dist -ge 54 -and $dist2 -ge 54) {
+            $tertiary = $cand
+            break
+          }
+        }
       }
-    }
-    $primary = $sorted[0]
-    $secondary = $null
-    $tertiary = $null
-    for ($i = 1; $i -lt $sorted.Count; $i++) {
-      $cand = $sorted[$i]
-      $dist = [Math]::Abs($cand.R - $primary.R) + [Math]::Abs($cand.G - $primary.G) + [Math]::Abs($cand.B - $primary.B)
-      if ($null -eq $secondary -and $dist -ge 68) {
-        $secondary = $cand
-        continue
+      if ($null -eq $secondary) {
+        $secondary = [pscustomobject]@{
+          R = [int][Math]::Min(255, [Math]::Round($primary.R * 0.84 + 28))
+          G = [int][Math]::Min(255, [Math]::Round($primary.G * 0.88 + 26))
+          B = [int][Math]::Min(255, [Math]::Round($primary.B * 0.94 + 34))
+        }
       }
-      if ($null -ne $secondary -and $null -eq $tertiary) {
-        $dist2 = [Math]::Abs($cand.R - $secondary.R) + [Math]::Abs($cand.G - $secondary.G) + [Math]::Abs($cand.B - $secondary.B)
-        if ($dist -ge 54 -and $dist2 -ge 54) {
-          $tertiary = $cand
-          break
+      if ($null -eq $tertiary) {
+        $tertiary = [pscustomobject]@{
+          R = [int][Math]::Min(255, [Math]::Round(($primary.R + $secondary.R) * 0.5 + 18))
+          G = [int][Math]::Min(255, [Math]::Round(($primary.G + $secondary.G) * 0.5 + 14))
+          B = [int][Math]::Min(255, [Math]::Round(($primary.B + $secondary.B) * 0.5 + 22))
         }
       }
     }
-    if ($null -eq $secondary) {
-      $secondary = [pscustomobject]@{
-        R = [int][Math]::Min(255, [Math]::Round($primary.R * 0.84 + 28))
-        G = [int][Math]::Min(255, [Math]::Round($primary.G * 0.88 + 26))
-        B = [int][Math]::Min(255, [Math]::Round($primary.B * 0.94 + 34))
-      }
-    }
-    if ($null -eq $tertiary) {
-      $tertiary = [pscustomobject]@{
-        R = [int][Math]::Min(255, [Math]::Round(($primary.R + $secondary.R) * 0.5 + 18))
-        G = [int][Math]::Min(255, [Math]::Round(($primary.G + $secondary.G) * 0.5 + 14))
-        B = [int][Math]::Min(255, [Math]::Round(($primary.B + $secondary.B) * 0.5 + 22))
-      }
-    }
+    $baseR = if ($atmW -gt 0.1) { ($atmR / $atmW) * 0.72 + $primary.R * 0.28 } else { $primary.R }
+    $baseG = if ($atmW -gt 0.1) { ($atmG / $atmW) * 0.72 + $primary.G * 0.28 } else { $primary.G }
+    $baseB = if ($atmW -gt 0.1) { ($atmB / $atmW) * 0.72 + $primary.B * 0.28 } else { $primary.B }
     $hiBoost = if ($appearance -eq 'dark') { 34 } else { -24 }
     return @{
       Appearance = $appearance
       AvgLum = $avgLum
+      DynamicRange = $dynamicRange
+      BaseR = $baseR
+      BaseG = $baseG
+      BaseB = $baseB
       Accent = (ConvertTo-RgbHex -R $primary.R -G $primary.G -B $primary.B)
       AccentAlt = (ConvertTo-RgbHex -R $secondary.R -G $secondary.G -B $secondary.B)
       Secondary = (ConvertTo-RgbHex -R $tertiary.R -G $tertiary.G -B $tertiary.B)
@@ -112,6 +156,8 @@ function Get-WallpaperOpticsFromImage {
     return @{
       Appearance = 'dark'
       AvgLum = 0.45
+      DynamicRange = 0.55
+      BaseR = 46; BaseG = 52; BaseB = 78
       Accent = '#6d8cff'
       AccentAlt = '#a58cff'
       Secondary = '#93c5fd'
@@ -209,30 +255,31 @@ function Build-PureLiquidGlassThemeObj {
   $fx = if ($SourceObj.art -and $null -ne $SourceObj.art.focusX) { [double]$SourceObj.art.focusX } else { 0.5 }
   $fy = if ($SourceObj.art -and $null -ne $SourceObj.art.focusY) { [double]$SourceObj.art.focusY } else { 0.45 }
 
+  # Auto-derive cohesive atmospheric obsidian (dark) or soft pearl (light) glass base tones from the actual wallpaper!
   $cleanColors = if ($appearance -eq 'dark') {
     [ordered]@{
-      background = '#0d111a'
-      panel = '#151b28'
-      panelAlt = '#1d2536'
+      background = (ConvertTo-TintedTone -BaseR $sampled.BaseR -BaseG $sampled.BaseG -BaseB $sampled.BaseB -TargetLum 0.085 -ChromaMix 0.42)
+      panel = (ConvertTo-TintedTone -BaseR $sampled.BaseR -BaseG $sampled.BaseG -BaseB $sampled.BaseB -TargetLum 0.135 -ChromaMix 0.44)
+      panelAlt = (ConvertTo-TintedTone -BaseR $sampled.BaseR -BaseG $sampled.BaseG -BaseB $sampled.BaseB -TargetLum 0.185 -ChromaMix 0.46)
       accent = $accent
       accentAlt = $accentAlt
       secondary = $secondary
       highlight = $highlight
-      text = '#f1f5fc'
-      muted = '#a6b3ca'
-      line = '#2f3a52'
+      text = '#f4f6fc'
+      muted = (ConvertTo-TintedTone -BaseR $sampled.BaseR -BaseG $sampled.BaseG -BaseB $sampled.BaseB -TargetLum 0.78 -ChromaMix 0.18)
+      line = (ConvertTo-TintedTone -BaseR $sampled.BaseR -BaseG $sampled.BaseG -BaseB $sampled.BaseB -TargetLum 0.30 -ChromaMix 0.36)
     }
   } else {
     [ordered]@{
-      background = '#f7f6f5'
+      background = (ConvertTo-TintedTone -BaseR $sampled.BaseR -BaseG $sampled.BaseG -BaseB $sampled.BaseB -TargetLum 0.965 -ChromaMix 0.08)
       panel = '#fefefe'
-      panelAlt = '#ece8e7'
+      panelAlt = (ConvertTo-TintedTone -BaseR $sampled.BaseR -BaseG $sampled.BaseG -BaseB $sampled.BaseB -TargetLum 0.925 -ChromaMix 0.10)
       accent = $accent
       accentAlt = $accentAlt
       secondary = $secondary
       highlight = $highlight
       text = '#1e1b18'
-      muted = '#686464'
+      muted = '#646060'
       line = '#d5d3d2'
     }
   }
@@ -288,19 +335,37 @@ try {
     Expand-Archive -LiteralPath $ArchivePath -DestinationPath $stage -Force
 
     $themeRoot = $stage
-    if (-not (Test-Path -LiteralPath (Join-Path $themeRoot 'theme.json') -PathType Leaf)) {
-      $sub = Get-ChildItem -LiteralPath $stage -Directory | Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'theme.json') -PathType Leaf } | Select-Object -First 1
-      if ($null -eq $sub) {
-        throw 'No theme.json found inside ZIP.'
+    $themeJsonFound = $null
+    if (Test-Path -LiteralPath (Join-Path $themeRoot 'theme.json') -PathType Leaf) {
+      $themeJsonFound = Join-Path $themeRoot 'theme.json'
+    } else {
+      $deepJson = Get-ChildItem -LiteralPath $stage -Recurse -File -Filter 'theme.json' | Select-Object -First 1
+      if ($null -ne $deepJson) {
+        $themeRoot = $deepJson.DirectoryName
+        $themeJsonFound = $deepJson.FullName
       }
-      $themeRoot = $sub.FullName
     }
     $rawId = [System.IO.Path]::GetFileNameWithoutExtension($ArchivePath)
   }
 
   $themeJsonPath = Join-Path $themeRoot 'theme.json'
-  $themeObj = (Get-Content -LiteralPath $themeJsonPath -Raw -Encoding UTF8) | ConvertFrom-Json -ErrorAction Stop
-  if ($null -eq $themeObj) { throw 'Invalid theme.json.' }
+  if (Test-Path -LiteralPath $themeJsonPath -PathType Leaf) {
+    $themeObj = (Get-Content -LiteralPath $themeJsonPath -Raw -Encoding UTF8) | ConvertFrom-Json -ErrorAction Stop
+    if ($null -eq $themeObj) { throw 'Invalid theme.json.' }
+  } else {
+    # Wallpaper-only / non-standard ZIP: auto-pick the largest image anywhere in the archive and synthesize a Liquid Glass theme!
+    $bestImg = Get-ChildItem -LiteralPath $stage -Recurse -File | Where-Object { $_.Extension -match '^\.(png|jpe?g|webp|bmp)$' } | Sort-Object -Property Length -Descending | Select-Object -First 1
+    if ($null -eq $bestImg) { throw 'No theme.json or wallpaper image found inside ZIP.' }
+    $themeRoot = $bestImg.DirectoryName
+    $themeObj = [pscustomobject]@{
+      schemaVersion = 1
+      id = $rawId
+      name = $rawId
+      brandSubtitle = $rawId.ToUpperInvariant()
+      image = $bestImg.Name
+    }
+    $ConvertToLiquidGlass = $true
+  }
 
   $baseRawId = if ($themeObj.id) { [string]$themeObj.id } else { $rawId }
   $baseThemeId = ($baseRawId.Trim() -replace '[^a-zA-Z0-9._-]', '-')
@@ -309,8 +374,8 @@ try {
   $imageName = if ($themeObj.image) { [System.IO.Path]::GetFileName([string]$themeObj.image) } else { '' }
   $imagePath = if ($imageName) { Join-Path $themeRoot $imageName } else { '' }
   if (-not $imagePath -or -not (Test-Path -LiteralPath $imagePath -PathType Leaf)) {
-    $fallbackImg = Get-ChildItem -LiteralPath $themeRoot -File | Where-Object { $_.Extension -match '^\.(png|jpe?g|webp)$' } | Select-Object -First 1
-    if ($null -eq $fallbackImg) { throw 'No wallpaper image file found beside theme.json.' }
+    $fallbackImg = Get-ChildItem -LiteralPath $themeRoot -Recurse -File | Where-Object { $_.Extension -match '^\.(png|jpe?g|webp|bmp)$' } | Sort-Object -Property Length -Descending | Select-Object -First 1
+    if ($null -eq $fallbackImg) { throw 'No wallpaper image file found inside theme package.' }
     $imageName = $fallbackImg.Name
     $imagePath = $fallbackImg.FullName
   }

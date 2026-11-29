@@ -331,3 +331,59 @@
      - P95 帧耗时：`10.0ms` → **`1.6ms`**（**6.25× 提速**，远低于 144Hz `6.94ms` 帧预算），最大峰值 `15.4ms` → **`6.8ms`**（峰值也压进 144Hz 预算内）；
      - 主线程 `RecalcStyleMs`：`15.20ms` → **`5.04ms`**（**-66.8%**），`ScriptMs`：`55.52ms` → **`16.46ms`**（**-70.4%**），总 `TaskMs`：`149.03ms` → **`48.10ms`**（**-67.7% / 3.1× 提速**）。
      - **未来任何改动若导致 P95 > 4ms、出现非零 `feColorMatrix/feBlend` 或在 rAF 内写布局属性，一律视为阻断级性能回归，禁止合并。**
+
+### 42. 【v5.0】严禁对模式下拉与「聊天 ↔ 工作」触发全页动画或劫持 Framer Motion FLIP（根治 Codex 闪烁与 Work 附着栏随机分离）
+- **故障现象**：
+  1. 在 Codex 模式下点击 `Codex v` 打开模式切换菜单时，底部 `随心输入` 输入框每次都会整体发虚闪烁；
+  2. 在 GPT 模式下反复切换 `聊天 ↔ 工作` 时，`workRail`（`选择项目 / 文件 / 插件`）会以随机距离（`5–18px`）向下分离并卡住，且即便未分离也会因 FLIP 中途抓取的旧 `clip-path` 留下 `~6px` 视觉缝隙。
+- **根本原因**：
+  1. `onViewSwitchClick` 误命中 `button[aria-label*="切换模式"]` 与分段切换器，且 `ACTIVE_PAGE_OFF` 包含 `[inert]`、`dream-skin.css` 对 `[data-app-shell-active-page="true"]:not([inert])` 自动施加带 `transform + blur` 的入场动画——弹窗打开/关闭切换 `[inert]` 或点击分段器时，整页被施加 `transform`，直接干扰 Framer Motion 的 FLIP 布局投影；
+  2. `composerChat` 曾挂在外层 `ComposerLayoutRoot` 而 `composerWork` 挂在内层 `[data-composer-body]`，叠加热区 `transition: ... !important` 与 `85ms` 延迟切换，导致 FLIP 中途边框/区域跳变；同时 `syncDockedRailClipPaths()` 在 FLIP 未落定时缓存了过大的 `overlap`。
+- **硬性规则**：
+  - `ACTIVE_PAGE_OFF` 严格仅匹配 `[data-app-shell-active-page="false"]`，严禁包含 `[inert]`；删除 `[data-app-shell-active-page="true"]:not([inert])` 自动动画规则，并将 `button[aria-label*="切换模式"]` 与 `Chat | Work` 分段器彻底移出视图切换动画；
+  - `composerChat` 与 `composerWork` 统一挂载于同一内层 `[data-composer-body]`，删除主输入框上覆盖原生过渡的 `transition: ... !important`；
+  - `switcherModeToggleOnly` 时立即同步（`0ms`）执行 `syncSurfaceMarkers()`，`syncDockedRailClipPaths()` 对 `overlap` 设合理上限并在 FLIP 落定后（`340ms` / `560ms`）二次贴合，确保 5/5 轮反复切换保持 `0.00px` 严丝合缝。
+
+### 43. 【v5.0】鸿蒙 7 动效规范：打开零模糊利落弹出、退出专属高斯模糊景深消散 + 方案 A 流体玻璃拉伸胶囊 + 独立视口点光源零重绘
+- **故障现象**：旧版弹窗/菜单打开时带有 `blur(11px)` 模糊显影，关闭却瞬间硬切；侧栏点光源挂载在 `aside.app-shell-left-panel` 内引发 `864×326px` `feDisplacementMap` 每帧重栅格化，叠加 `frameDt <= 0.032s` 截断导致侧栏悬停胶囊滞后 1–2 行。
+- **硬性规则**：
+  - **打开 = 0px 模糊利落弹簧（`ds-h7-pop-open` / `ds-h7-view-enter`）**，**关闭/退出 = 高斯模糊景深消散（`ds-h7-pop-exit`：`blur(0px -> 12px)`、`opacity 1 -> 0`、`scale(1 -> 0.95)`、`215ms`）**；
+  - `ExitBlurController` 在弹窗打开瞬间立即注册 `trackedPopups`（`capturePopupSnapshot(host, ignoreOpacity=true)` 避开入场首帧 `opacity: 0` 漏捕），并在 `beforetoggle(closed)` / `data-state="closed"` / `domObs` 移除节点时生成 `pointer-events: none` 的 `.ds-h7-exit-ghost` 播完自动销毁（零 DOM 残留）；Studio 抽屉关闭同样执行 `blur(0px -> 12px)` 退场；
+  - 菜单/侧栏悬停胶囊采用 **方案 A「流体玻璃拉伸胶囊」**：半透水晶底（`0px` 廉价发白模糊）+ 细亮白高光边 + 沿移动方向体积守恒拉伸（`scaleY` 拉长、`scaleX` 轻收）+ 欠阻尼回弹（`omega = 2π / 0.072, zeta = 0.68`），`frameDt` 允许至 `64ms` 防止掉帧慢动作；
+  - `.ds-lg-bevel-pl` 隔离挂载于 `document.body`（`position: fixed`）同步精确四角圆角与三侧边内边距，彻底消除侧栏 `feDisplacementMap` 随鼠标重绘；侧栏通过 `aside.app-shell-left-panel::before` 绘制可见 14–18px 润圆下坡内倒角（浅色/白色壁纸下同样具备清晰厚重台子立体感）。
+
+### 44. 【v5.0】任意导入 ZIP 通用全自动液态玻璃适配规范（PowerShell 5.1 采样避坑 + 暗色黑曜石氛围底色）
+- **故障现象**：社区暗色/高反差壁纸 ZIP（如丝柯克）在导入后因 `import-theme-zip.ps1` 硬编码冷蓝 `#0d111a`、且 PowerShell 5.1 算术式内联 `(if ...)` 静默抛错落入回退色板，叠加运行时暗色区 `tint=0` 仅 `0.016` 不透明度与顶栏菜单 `文件 编辑 视图 帮助` 深色字，导致文字浮在亮云与暖灯上难以阅读、Studio 暗色面板发灰浑浊。
+- **硬性规则**：
+  - `import-theme-zip.ps1` 严禁在 PowerShell 5.1 算术表达式内直接写 `(if ...)`（必须拆为独立变量），对任意 ZIP（含嵌套目录或无 `theme.json` 的纯壁纸 ZIP）统一通过 44×44 网格采样真实暗部/中调氛围 RGB、动态范围 `p10/p90` 与高饱和高亮主色（`lum >= 0.22, sat >= 0.22`），自动派生与壁纸同频的黑曜石/珍珠色板；
+  - `renderer-inject.js` 暗色模式与 Studio 抽屉统一读取 `THEME.colors.panel / background / panelAlt` 并赋予 `crystal` 级智能黑曜石通透保底透明度（`pure` 保留极透），CSS 显式保障暗色顶栏应用菜单（`文件 编辑 视图 帮助`）与输入框占位符高对比度白色可读，确保**未来任意导入的新 ZIP 均零定制开箱即用**。
+
+### 45. 【v5.4】严禁主输入框绑定 `:focus-within`、严禁用 SVG 虚线块做任务流光（必须 1:1 采用 Antigravity 纯 CSS `::after` 液态极光与纯白晶透静止边）+ 全皮肤 `0px` 基线左下角弹窗
+- **故障现象**：
+  1. 聊天模式下点击侧栏会话「`⋯`」打开/关闭右键菜单时，居中主输入框边框/亮度反复闪烁变化；
+  2. 用周长 SVG `<rect>` + 多层 `stroke-dasharray` 绘制任务流光时，不仅因 `viewBox` 宽高比缩放导致左侧椭圆向内错位切过 `+` 按钮，叠加多层固定透明度虚线更呈现出廉价分段虚线与刺眼荧光红/黄，且厚重橙色发光停止按钮与深灰 `■` 图标严重冲突；
+  3. `buildFresnelRimGrad()` 在默认 `dispersion=34` 时向暗色侧栏/附着栏/分段器注入高饱和粉色边框，失去 Antigravity 截图里干净高级的纯白晶透亮边质感；
+  4. 暗色 `sidebarPop` 曾加 `blur(max(5.5px,...))` 且旧皮肤全局 `blur > 0` 向下继承，导致只有单一皮肤左下角弹窗呈现基线无雾水镜。
+- **硬性规则**：
+  - **主输入框严禁绑定 `:focus-within` 改写 `box-shadow` 或剥离陡坡倒角**，悬停仅微调 `::after` 透明度；
+  - **执行任务流光严禁挂载任何 `<svg>` 虚线层或厚重外光雾**，必须 1:1 采用 Antigravity 架构：在 `dream-skin.css` 声明 `@property --ds-lg-aurora-angle`，直接作用于 Chat / Work / Codex 主输入框自身的 `::after`（`1.5px` 蒙版环，`0.00px` 永不错位）以 `conic-gradient(from var(--ds-lg-aurora-angle), transparent -> --ds-aurora-b -> #fff -> --ds-aurora-a -> transparent)` 丝滑流动，JS 仅用 `rgbToHsl({ r, g, b })` 实时采样局部壁纸写入柔和珠光整数 RGB（`--ds-aurora-b/a`）；停止按钮排除发送钮重填充，保持半透轻圆底 + Antigravity 同款单圈 `ds-lg-sonar` 轻声纳（`0 -> 12px`），结束触发 `720ms` `ds-lg-settled-flash`；
+  - **静止态晶透亮边以纯白高光为主**（`buildFresnelRimGrad` 在默认色散 `<= 42%` 时输出纯白光学高光，暗色侧栏、`workRail`、`codexRail` 与主输入框统一采用干净单层纯白高光唇 + 主框背光泛光，杜绝杂乱暗边与单色粉/橙线框）；
+  - **`sidebarPop` 跨全部浅色/暗色/烟灰皮肤一律默认 `0px` 模糊纯基线水镜**（`resolveZoneEffective` 不继承全局 `blur`，暗色不加模糊保底），Studio 20 个区域预览均具备 `📍` 实景定位与专属 `sidebarPop` 缩略图。
+
+### 46. 【v6.0】移植 Antigravity 暗室氛围幕 + Tier-2 WebGL2 左侧栏光学贴图（「亮窗口」核心架构）与 HiDPI 严格无折痕规范
+- **架构剖析（为什么 Antigravity 玻璃质感与「左亮右暗」层次远优于旧版 ChatGPT）**：
+  1. **全屏暗幕 vs 未压暗原始采样**：Antigravity 在主画布壁纸上覆盖全屏暗色氛围幕 `.agy-ds-wp-veil`（`rgb(8 11 20 / 0.28 -> 0.22 -> 0.34)`），而左侧栏 Tier-2 WebGL2 着色器（`GPU_FRAG`）直接采样**未压暗的原始壁纸纹理 `uArt`**，天然形成左侧栏比周围暗室亮 ~25–35% 的「亮窗口」空间分离；旧版 ChatGPT 在 Liquid Glass 模式下清空了全屏暗幕且侧栏用 `backdrop-filter` 叠加暗底，导致全屏同亮、左栏反而偏灰；
+  2. **真 WebGL2 离屏光学贴图 vs 单通道 SVG**：Antigravity 左侧栏通过 WebGL2 单次烘焙 PNG blob（`0.00ms/帧` 运行成本），具备**真 3 通道 RGB 色散（`crR/g/crB`）、中心微丝/边缘锐利 Mipmap LOD、`whiteNeutral` 纯白高光防发灰、`22px` 宽厚凸镜弧面折射（`pow(1-t, 1.65)`）**与内嵌菲涅耳亮边；旧版 ChatGPT 侧栏仅跑单通道 `9–14px` SVG `feDisplacementMap`，既薄又每帧重绘；
+  3. **向内折射 HiDPI 防折痕红线**：在 Windows `dpr = 2` 屏上，向内 `<feDisplacementMap>`（负 `scale`）若去掉 `1 / dpr` 分母直接拉到 `-32`，会导致 `dy'/dy < 0` 并在 `composerWork` 顶边产生倒影 V 型折痕；必须保持 `monotonicLensCap` 含 `dpr` 分母（`(1.62 * bezel) / (gain * exp * dpr)`，封顶 `26 / dpr`），配合扩大至 `14–25px` 的宽倒角与暗色 `1.0px` 光学微丝柔化实现厚润无折痕折射；
+  4. **新增 DIL 卡片与跨明暗品牌字**：ChatGPT 新版 Agent 交互清单卡片使用 `[data-d-component="card"]`（原仅匹配 `[data-d-component="box"]` 导致整块实心灰底）；`aside.app-shell-left-panel button[aria-label^="切换模式"]` 必须跨 `light` / `dark` 统一 `color: var(--ds-text) !important`，防止原生暗色下切到浅色皮肤（Asuka / Alpha Lock）时 `"ChatGPT v"` 变成近白色看不清。
+- **硬性规则**：
+  - 暗色液态玻璃模式在 `@layer dreamskin-accessibility` 中直接通过 `body` 多层背景叠加全屏氛围暗幕（`linear-gradient(180deg, rgb(8 11 20 / .30) 0%, rgb(8 11 20 / .22) 55%, rgb(8 11 20 / .36) 100%), var(--dream-skin-art)`），零新增 DOM、零破坏 `backdrop-filter` 采样且绝不污染浅色皮肤；
+  - 左侧栏 `aside.app-shell-left-panel[data-dream-lg-gpu="1"]` 通过 Tier-2 WebGL2 离屏烘焙 `--ds-lg-gpu-bg` 直接铺设于宿主 `background-image`（`background-origin/clip: border-box; backdrop-filter: none`），保留 `::before` 陡坡倒角唇与 `::after` 菲涅耳边环；解析 `getComputedStyle(document.body).backgroundPosition` 时必须取**最后一个逗号分段**以对齐多层背景下的 `var(--ds-art-position)`，且在 `applyRootState` 与 `img.onload`（含 `180ms` 兜底复刷）主动触发 `refreshGpuTiles()`，并在 `cleanupFn` 中完整回收所有 blob URL 与 `WEBGL_lose_context`；
+  - 严禁修改 `assets/antigravity-*`、触碰 `Antigravity.exe` 或干扰 Antigravity 守护进程（端口 `9235`）。
+
+### 47. 【v6.1】全应用弹出/展开窗口统一「左下角弹窗（`sidebarPop`）」基线晶透陡坡倒角玻璃规范（跨全部皮肤与未来 ZIP）
+- **设计要求**：所有弹出/展开式浮层——包括模型与思考强度选择器、模式切换菜单、`+` 附件菜单、`/` 命令菜单、项目/插件下拉、右键/`⋯` 菜单、非设置模态窗及侧栏预览卡——统一采用与左下角「用量/头像（`sidebarPop`）」完全一致的晶透水镜玻璃质感（实时 Snell 凸镜折射 + `1.20px` 轻光学微丝 + 窄陡蓝宝石倒角 + 纯白菲涅耳亮边），且跨全部浅色/暗色/烟灰皮肤及未来导入 ZIP 自动生效。
+- **硬性规则**：
+  - `resolveZoneEffective()` 与 `applyLiveTuneRuntime()` 将 `sidebarPop` / `popover` / `slash` / `attach` 四个浮层区纳入统一的 `isFloatingPopZone` 通道（默认模糊 `30% => 1.20px`，绝不继承旧皮肤全局重模糊，也不叠加 `18px/10.5px` iOS 厚磨砂或 `smoked` 实灰底，同时各区仍保留 Studio 独立滑块自由调校能力）；
+  - `LENS_SLOTS` 新增实时尺寸拟合的 `popover` 透镜槽（`ds-lg-lens-popover-live`，参数与 `sidebarPop` 1:1 对齐：`baseScale: 24, bezel: 12–18px`），并在 `beforetoggle(open)` 与 `OPTICS_STRUCTURAL_SEL` 中实时触发 `refreshAllOptics(0)`；
+  - `ZONE_OPTICS.popover` 与 `sidebarPop` 对齐为 `{ hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0 }`，并删除 `dream-skin.css` 末尾针对弹出层的 `smoked` / `:not([data-dream-lg-style="pure"])` 旧阴影覆盖块。

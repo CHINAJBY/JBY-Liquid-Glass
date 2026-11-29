@@ -36,7 +36,7 @@
   const cssText = [String(BOOT.cssText || ""), String(BOOT.safeCssText || "")].filter(Boolean).join("\n");
   const selectorByKey = new Map(SELECTORS.map((item) => [item.key, item]));
 
-  const LIQUID_ZONES = ["composer", "slash", "writing", "sidebar", "cards", "popover"];
+  const LIQUID_ZONES = ["composer", "slash", "attach", "writing", "sidebar", "cards", "popover"];
   const DEFAULT_LIVE_PARAMS = {
     transparency: 80,
     refractScale: 100,
@@ -591,6 +591,7 @@
   const ZONE_OPTICS = {
     composer: { hi: 0.10, mid: 0.025, lo: 0.065, blur: 1.1, rim: 0.15, darkHi: 0.11, darkMid: 0.18, darkLo: 0.24, darkRim: 0.22 },
     slash:    { hi: 0.34, mid: 0.140, lo: 0.240, blur: 7.5, rim: 0.18, darkHi: 0.32, darkMid: 0.44, darkLo: 0.50, darkRim: 0.26, darkTintPopover: true },
+    attach:   { hi: 0.34, mid: 0.140, lo: 0.240, blur: 7.5, rim: 0.18, darkHi: 0.32, darkMid: 0.44, darkLo: 0.50, darkRim: 0.26, darkTintPopover: true },
     writing:  { hi: 0.24, mid: 0.070, lo: 0.150, blur: 5.0, rim: 0.16, darkHi: 0.11, darkMid: 0.24, darkLo: 0.30, darkRim: 0.24 },
     sidebar:  { hi: 0.22, mid: 0.080, lo: 0.140, blur: 4.0, rim: 0.15, darkHi: 0.11, darkMid: 0.20, darkLo: 0.24, darkRim: 0.22 },
     cards:    { hi: 0.22, mid: 0.070, lo: 0.140, blur: 5.0, rim: 0.15, darkHi: 0.11, darkMid: 0.20, darkLo: 0.24, darkRim: 0.22 },
@@ -776,10 +777,36 @@
     const RAIL_SEL = '[data-testid="agent-input-box"] [data-testid="input-box-bottom-toolbar"]';
     const SLASH_SEL = '[data-mention-menu], #typeahead-menu, .typeahead-popover.mentions-menu';
     const WRITING_SEL = '.agy-user-bubble, .artifact-card, .agy-callout, .agy-md-table, .md-table-host, .animate-overview-panel';
+    const AGY_MENU_ATTR = "data-dream-agy-composer-menu";
+    const syncComposerMenus = () => {
+      const owned = new Map();
+      for (const trigger of document.querySelectorAll('[data-testid="agent-input-box"] button[aria-expanded="true"][aria-controls][aria-haspopup="menu"]')) {
+        if (!/^(add context|添加上下文|添加内容)$/i.test(trigger.getAttribute("aria-label") || "")) continue;
+        const menu = document.getElementById(trigger.getAttribute("aria-controls"));
+        if (menu?.matches('[role="menu"][data-open]')) owned.set(menu, "attach");
+      }
+      for (const editor of document.querySelectorAll('[data-testid="agent-input-box"] [data-lexical-editor][aria-expanded="true"][aria-controls="typeahead-menu"]')) {
+        if (!/(?:^|\s)\/[^\s]*$/.test(editor.textContent || "")) continue;
+        const menu = editor.closest('[id="antigravity.agentSidePanelInputBox"]')?.querySelector(':scope > [data-mention-menu]');
+        if (menu?.getClientRects().length) owned.set(menu, "slash");
+      }
+      for (const [menu, zone] of owned) {
+        if (menu.getAttribute(AGY_MENU_ATTR) !== zone) menu.setAttribute(AGY_MENU_ATTR, zone);
+      }
+      for (const menu of document.querySelectorAll(`[${AGY_MENU_ATTR}]`)) {
+        if (!owned.has(menu)) menu.removeAttribute(AGY_MENU_ATTR);
+      }
+    };
+    const onComposerMenuInput = (event) => {
+      if (event.target?.closest?.('[data-testid="agent-input-box"] [data-lexical-editor][aria-expanded="true"]')) {
+        refreshAllOptics();
+      }
+    };
     const LENS_SLOTS = [
       { name: "composer", zone: "composer", filterId: "ds-lg-lens-composer", cssVar: "--ds-lg-lens-filter", selector: COMPOSER_SEL, multi: true, baseScale: 36, defaultR: 28, bezelFn: (w, h) => Math.max(15, Math.min(26, Math.min(w, h) * 0.32)) },
       { name: "rail", zone: "composer", filterId: "ds-lg-lens-rail", cssVar: "--ds-lg-lens-rail", selector: RAIL_SEL, multi: true, baseScale: 20, defaultR: 18, bezelFn: (w, h) => Math.max(8, Math.min(16, Math.min(w, h) * 0.30)) },
       { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(22, Math.min(w, h) * 0.26)) },
+      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: '[data-dream-agy-composer-menu="attach"]', multi: true, baseScale: 28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(22, Math.min(w, h) * 0.26)) },
       { name: "writing", zone: "writing", filterId: "ds-lg-lens-writing", cssVar: "--ds-lg-lens-writing", selector: WRITING_SEL, multi: true, baseScale: 32, defaultR: 24, bezelFn: (w, h) => Math.max(14, Math.min(24, Math.min(w, h) * 0.24)) },
     ];
     const SHARED_FILTERS = [
@@ -1242,6 +1269,7 @@ void main() {
       opticsRaf = requestAnimationFrame(() => {
         opticsRaf = 0;
         if (disposed) return;
+        syncComposerMenus();
         syncSvgLenses();
         refreshGpuTiles();
       });
@@ -1679,6 +1707,7 @@ void main() {
             }
           }
         } else if (rec.type === "attributes") {
+          if (rec.attributeName === "aria-expanded" && rec.target?.closest?.('[data-testid="agent-input-box"]')) refreshAllOptics();
           if (rec.attributeName === "data-has-browser-hole") syncBrowserHoleClip();
           if (rec.attributeName === "aria-label") dirty = true;
           const track = rec.target?.closest?.('[data-slot="toggle-group"], [role="tablist"], [role="radiogroup"]');
@@ -1705,8 +1734,9 @@ void main() {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["aria-selected", "aria-checked", "aria-pressed", "aria-label", "data-pressed", "data-state", "data-has-browser-hole"],
+      attributeFilter: ["aria-selected", "aria-checked", "aria-pressed", "aria-label", "aria-expanded", "data-pressed", "data-state", "data-has-browser-hole"],
     });
+    document.addEventListener("input", onComposerMenuInput, { passive: true });
 
     syncThreadOverlayLayout();
     syncBusyState();
@@ -1745,6 +1775,8 @@ void main() {
       clearThreadOverlayMarkers();
       resizeObs?.disconnect();
       domObs.disconnect();
+      document.removeEventListener("input", onComposerMenuInput);
+      for (const menu of document.querySelectorAll(`[${AGY_MENU_ATTR}]`)) menu.removeAttribute(AGY_MENU_ATTR);
       document.removeEventListener("pointerover", onPointerOver);
       document.removeEventListener("pointermove", onPointerMove);
       document.removeEventListener("pointerout", onPointerOut);
@@ -2009,6 +2041,7 @@ void main() {
                   <button type="button" class="chip" data-zone="global">全部</button>
                   <button type="button" class="chip" data-zone="composer">输入栏</button>
                   <button type="button" class="chip" data-zone="slash">斜杠菜单</button>
+                  <button type="button" class="chip" data-zone="attach">加号菜单</button>
                   <button type="button" class="chip" data-zone="writing">气泡·产物</button>
                   <button type="button" class="chip" data-zone="sidebar">侧边栏</button>
                   <button type="button" class="chip" data-zone="cards">面板·卡片</button>
@@ -2261,7 +2294,7 @@ void main() {
       drawer.style.transform = `translate3d(${dx.toFixed(1)}px, ${dy.toFixed(1)}px, 0)`;
     };
 
-    const ZONE_LABELS = { global: "全部全局", composer: "输入栏", slash: "斜杠菜单", writing: "气泡·产物", sidebar: "侧边栏", cards: "面板·卡片", popover: "弹窗·胶囊" };
+    const ZONE_LABELS = { global: "全部全局", composer: "输入栏", slash: "斜杠菜单", attach: "加号菜单", writing: "气泡·产物", sidebar: "侧边栏", cards: "面板·卡片", popover: "弹窗·胶囊" };
     const cardMap = new Map();
 
     const syncThemeCards = () => {
@@ -2367,7 +2400,7 @@ void main() {
         const inp = shadow.querySelector(`[data-tune="${k}"]`);
         const valEl = shadow.getElementById(`ds-val-${k}`);
         const val = k === "fontWeightBoost" ? (cur.fontWeightBoost ?? 0) : (zEff[k] ?? DEFAULT_LIVE_PARAMS[k]);
-        if (inp && document.activeElement !== inp) inp.value = String(val);
+        if (inp && shadow.activeElement !== inp) inp.value = String(val);
         if (valEl) valEl.textContent = k === "fontWeightBoost" ? String(val) : `${val}%`;
       }
       const opState = studioRuntime.opticalPresets || { defaultPresetId: null, presets: [] };

@@ -764,6 +764,7 @@
 
     applyTheme(root, shell);
     applyArtMetadata(root);
+    try { window.__dsLgQueueOptics?.(); } catch {}
     return shell;
   };
 
@@ -1389,15 +1390,7 @@
     ensure({ root: true });
   }).catch(() => {});
   
-  // === Unified JBY-Liquid-Glass v4 Engine (Convex Squircle Snell + Real RGB Dispersion + HarmonyOS 7 PointLight & Gravity Motion) ===
-  const isHarmonyLiquidTheme = () => false;
-  const teardownHarmonyDomArtifacts = () => {
-    document.getElementById("harmony-liquid-sparks-canvas")?.remove();
-    document.getElementById("apple-liquid-glass-svg")?.remove();
-    document.documentElement?.style.removeProperty("--dynamic-sidebar-width");
-    delete window.__harmonyLiquidEngineInstalled;
-  };
-
+  // === Unified JBY-Liquid-Glass v5 Engine (Monotonic Inward Snell + RGB Dispersion + HarmonyOS 7 Fluid Motion & Exit Blur) ===
   const LG_SVG_ID = "ds-lg-svg-defs";
   const LG_CANVAS_ID = "ds-lg-fx-canvas";
   const parseRgbTriplet = (raw, fallback = "100,114,178") => {
@@ -1414,7 +1407,7 @@
     "composerChat", "composerWork", "workRail", "composerCodex", "codexRail",
     "header", "switcher", "sidebar",
     "bubble", "writing", "agentCard", "library", "cards",
-    "slash", "attach", "popover", "settings", "studio",
+    "slash", "attach", "sidebarPop", "popover", "settings", "studio",
   ];
   const LIQUID_ZONES = [...PRIMARY_ZONES, "composer", "rail"];
 
@@ -1488,8 +1481,14 @@
               ? src.tint
               : 100 - (src.transparency ?? DEFAULT_LIVE_PARAMS.transparency);
     const transparency = 100 - tint;
-    // Do NOT silently inherit legacy v3 `zones.composer.blurScale` onto new v4 crystal-clear composers
-    const blur = pick("blur", "blurScale", false);
+    // Do NOT silently inherit legacy v3 `zones.composer.blurScale` onto new v4 crystal-clear composers,
+    // and unify ALL pop-out / expanding popup windows (`sidebarPop`, `popover`, `slash`, `attach`) to the
+    // user-approved crystal bevel water-mirror baseline (30% => 1.20px optical micro-silk + live Snell refraction)
+    // across ALL themes unless user explicitly tunes that specific popup zone's blur!
+    const isFloatingPopZone = zone === "sidebarPop" || zone === "popover" || zone === "slash" || zone === "attach";
+    const blur = isFloatingPopZone
+      ? (ov?.blur ?? ov?.blurScale ?? 30)
+      : pick("blur", "blurScale", false);
     const refract = pick("refract", "refractScale");
     const rimLight = pick("rimLight", "rimIntensity");
     return {
@@ -1516,14 +1515,15 @@
     return (multiplier <= 1 ? normal * multiplier : normal + (limit - normal) * (multiplier - 1)).toFixed(2);
   };
 
-  // DPR-calibrated strictly monotonic cap so inward feDisplacementMap NEVER folds on 1x/1.5x/2x screens
-  const monotonicLensCap = (bezelPx, heightPx, strengthPct = 128, maxHeightRatio = 0.28) => {
+  // DPR-calibrated strictly monotonic no-fold bound: keeps inward feDisplacementMap 100% fold-free
+  // across 1x/1.5x/2x HiDPI screens while maximizing convex thickness across the wider 14-25px Antigravity bezel.
+  const monotonicLensCap = (bezelPx, heightPx, strengthPct = 128, maxHeightRatio = 0.34) => {
     const dpr = Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1));
     const strNorm = Math.max(0.1, Math.min(2.0, (Math.round(strengthPct / 10) * 10) / 100));
     const exp = 1.42 + 0.24 * Math.min(1.4, strNorm);
     const gain = Math.min(0.96, 0.56 + 0.30 * Math.min(1.35, strNorm));
-    const monoLimit = (1.50 * Math.max(4, bezelPx)) / Math.max(0.4, gain * exp * dpr);
-    return Math.max(3.5, Math.min(24 / dpr, monoLimit, (heightPx * maxHeightRatio) / dpr));
+    const monoLimit = (1.62 * Math.max(5, bezelPx)) / Math.max(0.45, gain * exp * dpr);
+    return Math.max(4.5, Math.min(26 / dpr, monoLimit, (heightPx * maxHeightRatio) / dpr));
   };
 
   // Solve HarmonyOS 7 ArkUI damped harmonic oscillator -> CSS linear() timing function
@@ -1555,17 +1555,19 @@
   const teardownLiquidGlassEdition = () => {
     try { window.__dsLgEditionCleanup?.(); } catch {}
     delete window.__dsLgEditionCleanup;
-    teardownHarmonyDomArtifacts();
     document.getElementById("ds-lg-dynamic-style")?.remove();
     document.getElementById(LG_SVG_ID)?.remove();
     document.getElementById(LG_CANVAS_ID)?.remove();
-    for (const s of document.querySelectorAll(".ds-lg-work-shadow, .ds-lg-aurora-rim, .ds-lg-bevel-pl, .ds-lg-aurora-layer, .ds-lg-aurora-bloom, [data-dream-motion-overlay]")) s.remove();
-    for (const el of document.querySelectorAll("[data-dream-lg-view-enter]")) el.removeAttribute("data-dream-lg-view-enter");
+    for (const s of document.querySelectorAll(".ds-lg-aurora-rim, .ds-lg-bevel-pl, .ds-lg-aurora-layer, .ds-lg-aurora-bloom, .ds-lg-aurora-svg, .ds-h7-exit-ghost, [data-dream-motion-overlay]")) s.remove();
+    for (const el of document.querySelectorAll("[data-dream-lg-view-enter], [data-dream-lg-settled]")) {
+      el.removeAttribute("data-dream-lg-view-enter");
+      el.removeAttribute("data-dream-lg-settled");
+    }
     const root = document.documentElement;
     if (root) {
       for (const attr of [
         "data-dream-lg", "data-dream-lg-busy", "data-dream-lg-settled", "data-dream-lg-motion",
-        "data-dream-lg-comet", "data-dream-lg-pop", "data-dream-lg-palette",
+        "data-dream-lg-comet", "data-dream-lg-pop", "data-dream-lg-palette", "data-dream-aesthetic",
       ]) root.removeAttribute(attr);
       for (const prop of [...root.style]) {
         if (prop.startsWith("--ds-lg-")) root.style.removeProperty(prop);
@@ -1662,33 +1664,12 @@
     } catch {}
     const accentRgb = parseRgbTriplet(THEME.colors?.accent || csRoot.getPropertyValue("--ds-accent-rgb"), "100,114,178");
     const accentAltRgb = parseRgbTriplet(THEME.colors?.accentAlt || THEME.colors?.highlight || csRoot.getPropertyValue("--ds-secondary-rgb"), accentRgb);
-    const rgbToHsl = (r, g, b) => {
-      const rn = r / 255, gn = g / 255, bn = b / 255;
-      const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
-      const l = (max + min) / 2;
-      const d = max - min;
-      if (d < 1e-4) return { h: 215, s: 0, l };
-      const s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
-      let h = max === rn ? ((gn - bn) / d + (gn < bn ? 6 : 0)) : max === gn ? ((bn - rn) / d + 2) : ((rn - gn) / d + 4);
-      return { h: (h * 60 + 360) % 360, s, l };
-    };
     const hslToRgbStr = (h, s, l) => {
-      const hn = ((h % 360) + 360) % 360 / 360;
-      const sc = Math.max(0, Math.min(1, s));
-      const lc = Math.max(0, Math.min(1, l));
-      const q = lc < 0.5 ? lc * (1 + sc) : lc + sc - lc * sc;
-      const p = 2 * lc - q;
-      const hue = (t) => {
-        const tt = t < 0 ? t + 1 : t > 1 ? t - 1 : t;
-        if (tt < 1 / 6) return p + (q - p) * 6 * tt;
-        if (tt < 1 / 2) return q;
-        if (tt < 2 / 3) return p + (q - p) * (2 / 3 - tt) * 6;
-        return p;
-      };
-      return `${Math.round(hue(hn + 1 / 3) * 255)} ${Math.round(hue(hn) * 255)} ${Math.round(hue(hn - 1 / 3) * 255)}`;
+      const rgb = hslToRgb({ h: ((h % 360) + 360) % 360, s: Math.max(0, Math.min(1, s)), l: Math.max(0, Math.min(1, l)) });
+      return `${Math.round(rgb.r)} ${Math.round(rgb.g)} ${Math.round(rgb.b)}`;
     };
     const [aR, aG, aB] = accentRgb.split(",").map(Number);
-    const baseHsl = rgbToHsl(aR, aG, aB);
+    const baseHsl = rgbToHsl({ r: aR, g: aG, b: aB });
     const THEME_OPTICS = {
       "alpha-lock-liquid-glass":     { prismA: "210 236 255", prismB: "124 176 248", prismC: "168 206 255", mood: "cool" },
       "asuka-liquid-glass":          { prismA: "255 216 184", prismB: "242 112 68",  prismC: "255 168 118", mood: "warm" },
@@ -1777,43 +1758,49 @@
     const WRITING_SEL = '[data-oai-writing-block-surface], [data-testid="chatgpt-writing-block"]:not(:has([data-oai-writing-block-surface]))';
     const BUBBLE_SEL = ':is([data-user-message-bubble="true"], [class~="bg-user-message"], [data-local-conversation-user-anchor] [class*="max-w-"][class*="rounded-2xl"], [data-message-author-role="user"] .user-message-bubble-color, [data-message-author-role="user"] > div > div[class*="rounded-"])';
     const GOAL_BUTTON_SEL = 'button:is([aria-label="Clear goal" i], [aria-label="清除目标"])';
-    const ACTIVE_PAGE_OFF = '[data-app-shell-active-page="false"], [inert]';
+    // NEVER include `[inert]` here: opening a Radix modal dropdown (`Codex v` etc.) temporarily puts `inert`
+    // on the visible active page and would otherwise strip Liquid Glass off the visible composer!
+    const ACTIVE_PAGE_OFF = '[data-app-shell-active-page="false"]';
     const OUTPUT_SURFACE_SEL = `${WRITING_SEL}, [data-dream-lg-surface="turn-diff"], .thread-scroll-container [data-markdown-copy="code-block"]:not([data-oai-writing-block-surface] *, [data-testid="chatgpt-writing-block"] *, [data-dream-lg-surface="turn-diff"] *)`;
     const MESSAGE_LENS_SEL = `${BUBBLE_SEL}, ${OUTPUT_SURFACE_SEL}`;
-    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], [data-dil-response], [data-d-component], [data-library-card], [data-space-preview-stage], [data-settings-panel], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], ${SIDEBAR_LENS_SEL}, ${HEADER_LENS_SEL}, ${TITLEBAR_LENS_SEL}, .group\\/turn-diff-header`;
+    const POPOVER_LENS_SEL = ':is([data-radix-menu-content], [data-radix-popper-content-wrapper] > [role="menu"], [data-radix-popper-content-wrapper] > [role="listbox"], [data-radix-popper-content-wrapper] > [role="dialog"], [data-radix-popper-content-wrapper] > div[data-state="open"]:not([role="tooltip"]), [data-native-menu-root]:popover-open, [role="listbox"][popover]:popover-open, [popover]:popover-open:not([role="tooltip"]):not([popover="hint"]), [role="menu"]:not([data-native-menu-root] *):not([data-radix-menu-content] *):not([popover] *), [data-ds-part="dialog"][aria-modal="true"]:not(:has([data-settings-panel])), [data-dream-lg-sidebar-preview="card"]):not([data-dream-lg-zone="sidebarPop"], [data-dream-lg-menu], [data-dream-lg-menu] *, [data-dream-lg-sidebar-preview="tooltip"], :has(> [data-dream-lg-sidebar-preview]))';
+    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], [data-dil-response], [data-d-component], [data-library-card], [data-space-preview-stage], [data-settings-panel], [data-radix-menu-content], [data-radix-popper-content-wrapper], [popover], [role="listbox"], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], ${SIDEBAR_LENS_SEL}, ${HEADER_LENS_SEL}, ${TITLEBAR_LENS_SEL}, .group\\/turn-diff-header`;
     const BANNER_SEL = 'aside[class*="banner-"], [class*="ComposerBannerPortal"] aside';
     const LENS_SLOTS = [
-      { name: "composerChat", zone: "composerChat", filterId: "ds-lg-lens-composer-chat", cssVar: "--ds-lg-lens-composer-chat", selector: '[data-dream-lg-zone="composerChat"]', multi: true, baseScale: 19, maxHeightRatio: 0.28, defaultR: 26, bezelFn: (w, h) => Math.max(10, Math.min(22, Math.min(w, h) * 0.25)) },
-      { name: "composerWork", zone: "composerWork", filterId: "ds-lg-lens-composer-work", cssVar: "--ds-lg-lens-composer-work", selector: '[data-dream-lg-zone="composerWork"]', multi: true, baseScale: 19, maxHeightRatio: 0.28, defaultR: 26, bezelFn: (w, h) => Math.max(10, Math.min(22, Math.min(w, h) * 0.25)) },
-      { name: "workRail", zone: "workRail", filterId: "ds-lg-lens-work-rail", cssVar: "--ds-lg-lens-work-rail", selector: WORK_RAIL_SEL, multi: true, baseScale: 11, maxHeightRatio: 0.28, defaultR: 16, bezelFn: (w, h) => Math.max(8, Math.min(16, Math.min(w, h) * 0.30)) },
-      { name: "composerCodex", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex", cssVar: "--ds-lg-lens-composer-codex", selector: '[data-dream-lg-zone="composerCodex"]', multi: true, baseScale: 19, maxHeightRatio: 0.28, defaultR: 26, bezelFn: (w, h) => Math.max(10, Math.min(22, Math.min(w, h) * 0.25)) },
-      { name: "codexRail", zone: "codexRail", filterId: "ds-lg-lens-codex-rail", cssVar: "--ds-lg-lens-codex-rail", selector: ABOVE_RAIL_SEL, multi: true, baseScale: 11, maxHeightRatio: 0.28, defaultR: 16, bezelFn: (w, h) => Math.max(8, Math.min(16, Math.min(w, h) * 0.30)) },
-      { name: "goal", zone: "codexRail", filterId: "ds-lg-lens-goal", cssVar: "--ds-lg-lens-codex-rail", selector: GOAL_ITEM_SEL, multi: true, baseScale: 8, maxHeightRatio: 0.26, defaultR: 14, bezelFn: (w, h) => Math.max(6, Math.min(16, Math.min(w, h) * 0.28)) },
-      { name: "switcher", zone: "switcher", filterId: "ds-lg-lens-switcher", cssVar: "--ds-lg-lens-switcher", selector: SWITCHER_LENS_SEL, multi: true, baseScale: 12, maxHeightRatio: 0.32, defaultR: 18, bezelFn: (w, h) => Math.max(8, Math.min(16, Math.min(w, h) * 0.36)) },
-      { name: "header", zone: "header", filterId: "ds-lg-lens-header", cssVar: "--ds-lg-lens-header", selector: HEADER_LENS_SEL, multi: true, baseScale: 8, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(18, Math.min(w, h) * 0.30)) },
-      { name: "titlebar", zone: "header", filterId: "ds-lg-lens-titlebar", cssVar: "--ds-lg-lens-header", selector: TITLEBAR_LENS_SEL, baseScale: 7, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(16, Math.min(w, h) * 0.30)) },
-      { name: "sidebar", zone: "sidebar", filterId: "ds-lg-lens-sidebar", cssVar: "--ds-lg-lens-sidebar", selector: SIDEBAR_LENS_SEL, baseScale: 16, maxHeightRatio: 0.26, defaultR: 24, bezelFn: (w, h) => Math.max(12, Math.min(26, Math.min(w, h) * 0.16)) },
-      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.24, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(18, Math.min(w, h) * 0.22)) },
-      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 18, maxHeightRatio: 0.24, defaultR: 22, bezelFn: (w, h) => Math.max(9, Math.min(18, Math.min(w, h) * 0.22)) },
+      { name: "composerChat", zone: "composerChat", filterId: "ds-lg-lens-composer-chat", cssVar: "--ds-lg-lens-composer-chat", selector: '[data-dream-lg-zone="composerChat"]', multi: true, baseScale: 32, maxHeightRatio: 0.36, defaultR: 26, bezelFn: (w, h) => Math.max(14, Math.min(25, Math.min(w, h) * 0.31)) },
+      { name: "composerWork", zone: "composerWork", filterId: "ds-lg-lens-composer-work", cssVar: "--ds-lg-lens-composer-work", selector: '[data-dream-lg-zone="composerWork"]', multi: true, baseScale: 32, maxHeightRatio: 0.36, defaultR: 26, bezelFn: (w, h) => Math.max(14, Math.min(25, Math.min(w, h) * 0.31)) },
+      { name: "workRail", zone: "workRail", filterId: "ds-lg-lens-work-rail", cssVar: "--ds-lg-lens-work-rail", selector: WORK_RAIL_SEL, multi: true, baseScale: 19, maxHeightRatio: 0.34, defaultR: 16, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.30)) },
+      { name: "composerCodex", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex", cssVar: "--ds-lg-lens-composer-codex", selector: '[data-dream-lg-zone="composerCodex"]', multi: true, baseScale: 32, maxHeightRatio: 0.36, defaultR: 26, bezelFn: (w, h) => Math.max(14, Math.min(25, Math.min(w, h) * 0.31)) },
+      { name: "codexRail", zone: "codexRail", filterId: "ds-lg-lens-codex-rail", cssVar: "--ds-lg-lens-codex-rail", selector: ABOVE_RAIL_SEL, multi: true, baseScale: 19, maxHeightRatio: 0.34, defaultR: 16, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.30)) },
+      { name: "goal", zone: "codexRail", filterId: "ds-lg-lens-goal", cssVar: "--ds-lg-lens-codex-rail", selector: GOAL_ITEM_SEL, multi: true, baseScale: 12, maxHeightRatio: 0.30, defaultR: 14, bezelFn: (w, h) => Math.max(7, Math.min(16, Math.min(w, h) * 0.28)) },
+      { name: "switcher", zone: "switcher", filterId: "ds-lg-lens-switcher", cssVar: "--ds-lg-lens-switcher", selector: SWITCHER_LENS_SEL, multi: true, baseScale: 16, maxHeightRatio: 0.34, defaultR: 18, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.36)) },
+      { name: "header", zone: "header", filterId: "ds-lg-lens-header", cssVar: "--ds-lg-lens-header", selector: HEADER_LENS_SEL, multi: true, baseScale: 10, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(18, Math.min(w, h) * 0.30)) },
+      { name: "titlebar", zone: "header", filterId: "ds-lg-lens-titlebar", cssVar: "--ds-lg-lens-header", selector: TITLEBAR_LENS_SEL, baseScale: 9, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(16, Math.min(w, h) * 0.30)) },
+      { name: "sidebar", zone: "sidebar", filterId: "ds-lg-lens-sidebar", cssVar: "--ds-lg-lens-sidebar", selector: SIDEBAR_LENS_SEL, baseScale: 26, maxHeightRatio: 0.30, defaultR: 24, bezelFn: (w, h) => Math.max(14, Math.min(22, Math.min(w, h) * 0.10)) },
+      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
+      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
+      { name: "sidebarPop", zone: "sidebarPop", filterId: "ds-lg-lens-sidebar-pop", cssVar: "--ds-lg-lens-sidebar-pop", selector: '[data-dream-lg-zone="sidebarPop"]', multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
+      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover-live", cssVar: "--ds-lg-lens-popover", selector: POPOVER_LENS_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
     ];
     const SHARED_FILTERS = [
-      { name: "composerChatShared", zone: "composerChat", filterId: "ds-lg-lens-composer-chat-shared", cssVar: "--ds-lg-lens-composer-chat", w: 640, h: 96, r: 26, bez: 18, baseScale: 19 },
-      { name: "composerWorkShared", zone: "composerWork", filterId: "ds-lg-lens-composer-work-shared", cssVar: "--ds-lg-lens-composer-work", w: 640, h: 96, r: 26, bez: 18, baseScale: 19 },
-      { name: "workRailShared", zone: "workRail", filterId: "ds-lg-lens-work-rail-shared", cssVar: "--ds-lg-lens-work-rail", w: 608, h: 44, r: 16, bez: 13, baseScale: 11 },
-      { name: "composerCodexShared", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex-shared", cssVar: "--ds-lg-lens-composer-codex", w: 640, h: 96, r: 26, bez: 18, baseScale: 19 },
-      { name: "codexRailShared", zone: "codexRail", filterId: "ds-lg-lens-codex-rail-shared", cssVar: "--ds-lg-lens-codex-rail", w: 608, h: 44, r: 16, bez: 13, baseScale: 11 },
-      { name: "switcherShared", zone: "switcher", filterId: "ds-lg-lens-switcher-shared", cssVar: "--ds-lg-lens-switcher", w: 184, h: 36, r: 18, bez: 13, baseScale: 12 },
-      { name: "headerShared", zone: "header", filterId: "ds-lg-lens-header-shared", cssVar: "--ds-lg-lens-header", w: 640, h: 44, r: 2, bez: 13, baseScale: 8 },
-      { name: "sidebarShared", zone: "sidebar", filterId: "ds-lg-lens-sidebar-shared", cssVar: "--ds-lg-lens-sidebar", w: 256, h: 720, r: 24, bez: 26, baseScale: 16 },
-      { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 15, baseScale: 18 },
-      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 320, h: 180, r: 22, bez: 16, baseScale: 18 },
-      { name: "agentCardShared", zone: "agentCard", filterId: "ds-lg-lens-agent-card", cssVar: "--ds-lg-lens-agent-card", w: 360, h: 200, r: 20, bez: 16, baseScale: 16 },
-      { name: "libraryShared", zone: "library", filterId: "ds-lg-lens-library", cssVar: "--ds-lg-lens-library", w: 320, h: 230, r: 20, bez: 18, baseScale: 17 },
-      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 220, h: 140, r: 20, bez: 15, baseScale: 16 },
-      { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 15, baseScale: 18 },
-      { name: "attachShared", zone: "attach", filterId: "ds-lg-lens-attach-shared", cssVar: "--ds-lg-lens-attach", w: 240, h: 280, r: 22, bez: 15, baseScale: 18 },
-      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 220, h: 200, r: 22, bez: 16, baseScale: 18 },
-      { name: "settings", zone: "settings", filterId: "ds-lg-lens-settings", cssVar: "--ds-lg-lens-settings", w: 480, h: 260, r: 20, bez: 18, baseScale: 15 },
+      { name: "composerChatShared", zone: "composerChat", filterId: "ds-lg-lens-composer-chat-shared", cssVar: "--ds-lg-lens-composer-chat", w: 640, h: 96, r: 26, bez: 20, baseScale: 32 },
+      { name: "composerWorkShared", zone: "composerWork", filterId: "ds-lg-lens-composer-work-shared", cssVar: "--ds-lg-lens-composer-work", w: 640, h: 96, r: 26, bez: 20, baseScale: 32 },
+      { name: "workRailShared", zone: "workRail", filterId: "ds-lg-lens-work-rail-shared", cssVar: "--ds-lg-lens-work-rail", w: 608, h: 44, r: 16, bez: 13, baseScale: 19 },
+      { name: "composerCodexShared", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex-shared", cssVar: "--ds-lg-lens-composer-codex", w: 640, h: 96, r: 26, bez: 20, baseScale: 32 },
+      { name: "codexRailShared", zone: "codexRail", filterId: "ds-lg-lens-codex-rail-shared", cssVar: "--ds-lg-lens-codex-rail", w: 608, h: 44, r: 16, bez: 13, baseScale: 19 },
+      { name: "switcherShared", zone: "switcher", filterId: "ds-lg-lens-switcher-shared", cssVar: "--ds-lg-lens-switcher", w: 184, h: 36, r: 18, bez: 13, baseScale: 16 },
+      { name: "headerShared", zone: "header", filterId: "ds-lg-lens-header-shared", cssVar: "--ds-lg-lens-header", w: 640, h: 44, r: 2, bez: 12, baseScale: 10 },
+      { name: "sidebarShared", zone: "sidebar", filterId: "ds-lg-lens-sidebar-shared", cssVar: "--ds-lg-lens-sidebar", w: 256, h: 720, r: 24, bez: 18, baseScale: 26 },
+      { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 18, baseScale: 26 },
+      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 320, h: 180, r: 22, bez: 18, baseScale: 26 },
+      { name: "agentCardShared", zone: "agentCard", filterId: "ds-lg-lens-agent-card", cssVar: "--ds-lg-lens-agent-card", w: 360, h: 200, r: 20, bez: 17, baseScale: 22 },
+      { name: "libraryShared", zone: "library", filterId: "ds-lg-lens-library", cssVar: "--ds-lg-lens-library", w: 320, h: 230, r: 20, bez: 18, baseScale: 24 },
+      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 220, h: 140, r: 20, bez: 17, baseScale: 22 },
+      { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 17, baseScale: 24 },
+      { name: "attachShared", zone: "attach", filterId: "ds-lg-lens-attach-shared", cssVar: "--ds-lg-lens-attach", w: 240, h: 280, r: 22, bez: 17, baseScale: 24 },
+      { name: "sidebarPopShared", zone: "sidebarPop", filterId: "ds-lg-lens-sidebar-pop-shared", cssVar: "--ds-lg-lens-sidebar-pop", w: 250, h: 220, r: 22, bez: 16, baseScale: 24 },
+      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 220, h: 200, r: 22, bez: 18, baseScale: 24 },
+      { name: "settings", zone: "settings", filterId: "ds-lg-lens-settings", cssVar: "--ds-lg-lens-settings", w: 480, h: 260, r: 20, bez: 17, baseScale: 20 },
     ];
 
     const slotNodes = new Map();
@@ -2109,12 +2096,6 @@
         menuTargetsDirty = true;
       }
     };
-    const clearComposerOutline = (composer) => {
-      for (const name of ["--ds-lg-composer-outline-radius", "--ds-lg-composer-clip", "--ds-lg-composer-edge-mask", "--ds-lg-composer-paint-height", "--ds-lg-work-shadow-img"]) {
-        composer.style.removeProperty(name);
-      }
-      composer.querySelector(":scope > .ds-lg-work-shadow")?.remove();
-    };
     const isPaintedBg = (bg) => {
       if (!bg || bg === "transparent" || bg === "rgba(0, 0, 0, 0)") return false;
       const mAlpha = bg.match(/\/\s*([\d.]+)\s*\)$|,\s*([\d.]+)\s*\)$/);
@@ -2147,7 +2128,6 @@
       for (const composer of document.querySelectorAll(COMPOSER_SEL)) {
         const outer = !composer.parentElement?.closest(COMPOSER_SEL) && !composer.closest(ACTIVE_PAGE_OFF);
         composer.toggleAttribute("data-dream-lg-composer", outer);
-        clearComposerOutline(composer);
         if (!outer) {
           composer.removeAttribute("data-dream-lg-composer-static");
           composer.removeAttribute("data-dream-lg-composer-card");
@@ -2155,11 +2135,11 @@
         }
         const style = getComputedStyle(composer);
         if (style.position === "static") composer.setAttribute("data-dream-lg-composer-static", "");
+        const body = composer.querySelector('[data-composer-body]') || composer;
         const isWork = isWorkComposerNode(composer);
         if (isWork) {
           composer.setAttribute("data-dream-lg-surface", "work-composer");
           composer.removeAttribute("data-dream-lg-composer-card");
-          const body = composer.querySelector('[data-composer-body]') || composer;
           desiredZones.set(body, "composerWork");
           const respRail = composer.querySelector('[data-composer-rail][data-composer-rail-placement="responsive"] [data-composer-utility-rail], [class*="ResponsiveHomeUtilityBar"] [data-composer-utility-rail]');
           if (respRail) desiredZones.set(respRail, "workRail");
@@ -2169,7 +2149,9 @@
           const isCodex = Boolean(aboveRailWrap) || inCodexMode;
           const zone = isCodex ? "composerCodex" : "composerChat";
           composer.setAttribute("data-dream-lg-composer-card", isCodex ? "codex" : "chat");
-          desiredZones.set(composer, zone);
+          // Unify Chat & Work on the SAME inner [data-composer-body] so ComposerLayoutRoot NEVER mutates borders/backdrop
+          // mid-FLIP during Chat<->Work switching (completely eliminates random workRail separation!).
+          desiredZones.set(isCodex ? composer : body, zone);
         }
       }
 
@@ -2180,6 +2162,27 @@
         if (ar.height >= 20 && ar.width >= 120) {
           desiredZones.set(aboveItem, "codexRail");
         }
+      }
+
+      // Precisely tag bottom-left sidebar dock popovers ("用量 / 额度" & "头像 / 个人资料菜单") as dedicated baseline-crystal `sidebarPop` zone
+      for (const pop of document.querySelectorAll('[data-radix-menu-content], [popover]:popover-open:not([role="tooltip"]):not([popover="hint"]):not([data-dream-lg-sidebar-preview])')) {
+        if (pop.closest("#codex-dream-skin-plugin-host")) continue;
+        const lblId = pop.getAttribute("aria-labelledby");
+        const trigger = lblId ? document.getElementById(lblId) : null;
+        let isBottomLeftPop = false;
+        if (trigger && trigger.closest("aside.app-shell-left-panel")) {
+          const tr = trigger.getBoundingClientRect();
+          if (tr.height > 0 && tr.top > window.innerHeight * 0.55 && tr.left < 360) isBottomLeftPop = true;
+        }
+        if (!isBottomLeftPop) {
+          const pr = pop.getBoundingClientRect();
+          const side = pop.getAttribute("data-side");
+          const align = pop.getAttribute("data-align");
+          if (pr.width > 120 && pr.left < 360 && pr.bottom > window.innerHeight * 0.60 && ((side === "right" && align === "end") || (side === "top" && pr.left < 180))) {
+            isBottomLeftPop = true;
+          }
+        }
+        if (isBottomLeftPop) desiredZones.set(pop, "sidebarPop");
       }
 
       // Apply zone markers cleanly without thrashing
@@ -2270,15 +2273,15 @@
         }
       }
 
-      // Agent Interactive DIL Cards (Quiz & Flowchart outer + nested cards)
+      // Agent Interactive DIL Cards (Quiz, Checklist & Flowchart outer + nested cards)
       for (const dil of document.querySelectorAll("[data-dil-response]")) {
         if (dil.closest(ACTIVE_PAGE_OFF)) continue;
-        for (const box of dil.querySelectorAll('[data-d-component="box"]')) {
+        for (const box of dil.querySelectorAll('[data-d-component="box"], [data-d-component="card"]')) {
           if (box.hasAttribute("data-d-clip") && box.hasAttribute("data-d-has-height")) continue;
           const r = box.getBoundingClientRect();
           if (r.height < 28 || r.width < 60) continue;
-          if (box.hasAttribute("data-d-has-border")) {
-            const isNested = Boolean(box.parentElement?.closest('[data-d-component="box"][data-d-has-border]'));
+          if (box.hasAttribute("data-d-has-border") || box.getAttribute("data-d-component") === "card") {
+            const isNested = Boolean(box.parentElement?.closest('[data-d-component="box"][data-d-has-border], [data-d-component="card"]'));
             const kind = isNested ? "inner" : "outer";
             if (box.getAttribute("data-dream-lg-dil-card") !== kind) box.setAttribute("data-dream-lg-dil-card", kind);
             continue;
@@ -2400,7 +2403,7 @@
             entry.lastKey = gKey;
           }
         }
-        const monoCap = monotonicLensCap(qb, qh, qStr, Math.min(0.28, slot.maxHeightRatio));
+        const monoCap = monotonicLensCap(qb, qh, qStr, slot.maxHeightRatio || 0.34);
         const scaleNum = Number(liveLensScale(slot.baseScale, monoCap, mult));
         setFilterOptics(entry, scaleNum, zp.dispersion);
         const filterVal = `url(#${slot.filterId})`;
@@ -2430,7 +2433,8 @@
         const rBR = parseFloat(csM.borderBottomRightRadius) || rBL;
         const insetL = Math.max(0, rr.left - mr.left);
         const insetR = Math.max(0, mr.right - rr.right);
-        const overlap = Math.max(0, mr.bottom - rr.top);
+        // Clamp overlap so mid-FLIP transient frames can NEVER over-clip below the real docked seam (~9px)
+        const overlap = Math.min(12, Math.max(0, mr.bottom - rr.top));
         const axL = Math.max(0, rBL - insetL);
         const axR = Math.max(0, rBR - insetR);
         const sagL = axL > 0 ? rBL - Math.sqrt(Math.max(0, rBL * rBL - axL * axL)) : 0;
@@ -2542,7 +2546,7 @@
           const w = Math.max(32, Math.round(rect.width / 16) * 16);
           const h = Math.max(24, Math.round(rect.height / 16) * 16);
           const radius = Math.max(4, Math.round(getRadiusPx(el, 20) / 4) * 4);
-          const bezelBase = Math.max(8, Math.min(18, Math.round(Math.min(w, h) * 0.22)));
+          const bezelBase = Math.max(12, Math.min(22, Math.round(Math.min(w, h) * 0.24)));
           geometry = { w, h, radius, bezelBase };
           messageGeometry.set(el, geometry);
         }
@@ -2555,14 +2559,14 @@
         let lens = bubbleLenses.get(key);
         if (!lens) {
           const id = `ds-lg-bubble-${++bubbleLensSequence}`;
-          lens = { id, ...createDisplacementFilter(id, 18 * zOpt.mult) };
+          lens = { id, ...createDisplacementFilter(id, 26 * zOpt.mult) };
           if (!setMessageLensMap(lens, w, h, radius, bezel, zOpt.str)) {
             lens.filter.remove();
             continue;
           }
           bubbleLenses.set(key, lens);
         }
-        const scaleNum = Number(liveLensScale(18, monotonicLensCap(bezel, h, zOpt.str, 0.28), zOpt.mult));
+        const scaleNum = Number(liveLensScale(26, monotonicLensCap(bezel, h, zOpt.str, 0.32), zOpt.mult));
         setFilterOptics(lens, scaleNum, zOpt.disp);
         const value = `url("#${lens.id}")`;
         const cssVar = `--ds-lg-lens-${zone}`;
@@ -2616,6 +2620,373 @@
       }
     };
 
+    // === Tier 2: WebGL2 Static Optical Glass Tile Engine (Ported from Antigravity — Sidebar Bright Crystal Window) ===
+    // Bakes the sidebar once per resize/param change into a PNG blob (0.00ms/frame runtime, true 3-channel RGB dispersion,
+    // edge-sharp/center-silky mipmap LOD, white-neutral protection, and raw un-veiled brightness vs dark ambient veil!).
+    const gpuAllBlobUrls = new Set();
+    const gpuActiveTiles = new Map();
+    const gpuTileQueue = [];
+    let gpuTileRaf = 0;
+    const toUnitRgb = (csv, fb) => {
+      const parts = String(csv || "").split(",").map(Number);
+      return (parts.length >= 3 && parts.every(Number.isFinite))
+        ? [parts[0] / 255, parts[1] / 255, parts[2] / 255]
+        : fb;
+    };
+    const gpuAccentUnit = toUnitRgb(accentRgb, [0.39, 0.45, 0.70]);
+    const gpuAccentAltUnit = toUnitRgb(accentAltRgb, [0.55, 0.62, 0.85]);
+    const gpuCanvas = document.createElement("canvas");
+    const gl = gpuCanvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true, powerPreference: "high-performance" });
+    let gpuProgram = null;
+    let gpuLocs = null;
+    let gpuArtTex = null;
+    let gpuArtBuf = null;
+    let gpuArtW = 1920;
+    let gpuArtH = 1080;
+    let gpuArtReady = false;
+
+    const GPU_VERT = `#version 300 es
+in vec2 aPos;
+out vec2 vUV;
+void main() {
+  vUV = aPos * 0.5 + 0.5;
+  gl_Position = vec4(aPos, 0.0, 1.0);
+}`;
+
+    const GPU_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUV;
+out vec4 outColor;
+uniform sampler2D uArt;
+uniform vec2 uArtRes;
+uniform vec2 uArtFocus;
+uniform vec2 uViewport;
+uniform vec4 uRect;
+uniform float uRadius;
+uniform float uBezel;
+uniform float uScale;
+uniform float uBlurLod;
+uniform vec3 uAccent;
+uniform vec3 uAccentAlt;
+uniform float uIsDark;
+uniform float uTintAlpha;
+uniform float uRimMul;
+uniform float uDispMix;
+uniform vec2 uLightDir;
+uniform float uSmoked;
+
+vec2 vpToArtUV(vec2 vpUV) {
+  vec2 vpPx = vpUV * uViewport;
+  float artAR = uArtRes.x / max(1.0, uArtRes.y);
+  float vpAR = uViewport.x / max(1.0, uViewport.y);
+  vec2 coverSize = vpAR > artAR ? vec2(uViewport.x, uViewport.x / artAR) : vec2(uViewport.y * artAR, uViewport.y);
+  vec2 overflow = coverSize - uViewport;
+  vec2 artTopLeft = -overflow * uArtFocus;
+  vec2 uv = (vpPx - artTopLeft) / coverSize;
+  return clamp(vec2(uv.x, 1.0 - uv.y), vec2(0.002), vec2(0.998));
+}
+float rrSdf(vec2 p, vec2 halfExt, float r) {
+  vec2 q = abs(p) - (halfExt - vec2(r));
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+vec2 rrNormal(vec2 p, vec2 halfExt, float r) {
+  vec2 q = abs(p) - (halfExt - vec2(r));
+  vec2 sp = vec2(p.x >= 0.0 ? 1.0 : -1.0, p.y >= 0.0 ? 1.0 : -1.0);
+  if (q.x > 0.0 && q.y > 0.0) return normalize(q) * sp;
+  if (q.x > q.y) return vec2(sp.x, 0.0);
+  return vec2(0.0, sp.y);
+}
+vec3 sampleBlurred(vec2 vpUV, float lod) {
+  vec2 auv = vpToArtUV(vpUV);
+  if (lod <= 0.05) return textureLod(uArt, auv, 0.0).rgb;
+  vec2 o = (1.15 / uViewport) * max(1.0, lod * 1.35);
+  vec3 c = textureLod(uArt, auv, lod).rgb * 0.40;
+  c += textureLod(uArt, auv + vec2(o.x, 0.0), lod).rgb * 0.15;
+  c += textureLod(uArt, auv - vec2(o.x, 0.0), lod).rgb * 0.15;
+  c += textureLod(uArt, auv + vec2(0.0, o.y), lod).rgb * 0.15;
+  c += textureLod(uArt, auv - vec2(0.0, o.y), lod).rgb * 0.15;
+  return c;
+}
+void main() {
+  vec2 size = uRect.zw;
+  vec2 localPx = vec2(vUV.x, 1.0 - vUV.y) * size;
+  vec2 halfExt = size * 0.5;
+  float r = min(uRadius, min(halfExt.x, halfExt.y));
+  vec2 p = localPx - halfExt;
+  float sdf = rrSdf(p, halfExt, r);
+  if (sdf > 0.75) { outColor = vec4(0.0); return; }
+  float d = max(0.0, -sdf);
+  float bez = min(uBezel, min(halfExt.x, halfExt.y));
+  vec2 n = rrNormal(p, halfExt, r);
+  float t = clamp(d / max(1.0, bez), 0.0, 1.0);
+  float dome = pow(1.0 - t, 1.65);
+  float dispPx = -dome * (0.36 + 0.64 * smoothstep(0.0, 0.14, t)) * uScale;
+  vec2 dispUV = n * dispPx / max(vec2(1.0), uViewport);
+  vec2 vpUV = (uRect.xy + localPx) / uViewport;
+  float edge = 1.0 - smoothstep(0.0, bez * 0.78, d);
+  vec3 refr = sampleBlurred(clamp(vpUV + dispUV * 0.55, vec2(0.001), vec2(0.999)), mix(uBlurLod, uBlurLod * 0.42, edge));
+  float cShift = max(0.0004, min(0.0036, abs(dispPx) * 0.13 / max(uViewport.x, 1.0))) * edge;
+  vec3 crR = sampleBlurred(clamp(vpUV + dispUV * 0.55 + n * cShift, vec2(0.001), vec2(0.999)), uBlurLod * 0.45);
+  vec3 crB = sampleBlurred(clamp(vpUV + dispUV * 0.55 - n * cShift, vec2(0.001), vec2(0.999)), uBlurLod * 0.45);
+  vec3 refrChroma = vec3(crR.r, refr.g, crB.b);
+  float luma = dot(refr, vec3(0.2126, 0.7152, 0.0722));
+  float maxC = max(refr.r, max(refr.g, refr.b));
+  float minC = min(refr.r, min(refr.g, refr.b));
+  float whiteNeutral = smoothstep(0.76, 0.94, luma) * (1.0 - smoothstep(0.04, 0.16, maxC - minC));
+  vec3 glass = mix(refr, refrChroma, uDispMix * (1.0 - 0.65 * whiteNeutral));
+  float topGlow = clamp(1.0 - localPx.y / max(1.0, size.y), 0.0, 1.0);
+
+  if (uSmoked > 0.5) {
+    vec3 smokedLight = mix(vec3(0.55, 0.59, 0.67), vec3(0.76, 0.79, 0.85), topGlow);
+    vec3 smokedDark = vec3(0.07, 0.09, 0.14);
+    float sAlpha = clamp((uIsDark > 0.5 ? 0.38 : 0.30) + uTintAlpha * 0.55, 0.26, 0.76);
+    glass = mix(glass, mix(smokedLight, smokedDark, uIsDark), sAlpha);
+  } else if (uIsDark > 0.5) {
+    // Luminous Bright Crystal Window ("亮窗口") sampling raw un-veiled wallpaper vs veiled main scene
+    float liftFactor = clamp(1.0 - uTintAlpha * 2.2, 0.0, 1.0);
+    vec3 lifted = clamp(glass * (1.02 + 0.025 * topGlow) + vec3(0.018) * (0.45 + 0.55 * topGlow) * (1.0 - 0.72 * whiteNeutral), 0.0, 1.0);
+    glass = mix(glass, lifted, liftFactor);
+    vec3 darkTint = mix(vec3(0.06, 0.08, 0.13), uAccent * 0.28, 0.26);
+    float tAlpha = clamp((uTintAlpha + 0.035) * (1.0 - 0.35 * whiteNeutral), 0.03, 0.58);
+    glass = mix(glass, darkTint, tAlpha);
+  } else {
+    vec3 lightTint = mix(uAccent * 0.16 + vec3(0.84), vec3(0.99, 0.995, 1.0), 0.76 + 0.24 * whiteNeutral);
+    float tAlpha = clamp(uTintAlpha * (1.0 - 0.45 * whiteNeutral), 0.012, 0.52);
+    glass = mix(glass, lightTint, tAlpha);
+  }
+
+  float rimBand = 1.0 - smoothstep(0.0, 2.2, abs(d - 1.2));
+  float diagHighlight = clamp(dot(-n, uLightDir) * 0.5 + 0.5, 0.0, 1.0);
+  vec3 rimTone = mix(vec3(1.0), uAccentAlt * 0.28 + vec3(0.72), 0.16 * (1.0 - whiteNeutral));
+  glass += rimTone * (0.34 * rimBand * (0.45 + 0.55 * diagHighlight) * uRimMul);
+  outColor = vec4(clamp(glass, 0.0, 1.0), 1.0) * smoothstep(0.75, -0.75, sdf);
+}`;
+
+    const parseCssPosRatio = (tok, fallback) => {
+      if (!tok) return fallback;
+      const t = tok.trim().toLowerCase();
+      if (t === "left" || t === "top") return 0;
+      if (t === "center") return 0.5;
+      if (t === "right" || t === "bottom") return 1;
+      if (t.endsWith("%")) {
+        const n = parseFloat(t);
+        return Number.isFinite(n) ? clamp(n / 100, 0, 1) : fallback;
+      }
+      return fallback;
+    };
+
+    const getBodyArtFocus = () => {
+      const fbX = clamp(Number(THEME.art?.focusX ?? artAnalysis?.focusX ?? 0.5), 0, 1);
+      const fbY = clamp(Number(THEME.art?.focusY ?? artAnalysis?.focusY ?? 0.45), 0, 1);
+      try {
+        const bp = getComputedStyle(document.body).backgroundPosition || "";
+        const layers = bp.split(",").map((s) => s.trim()).filter(Boolean);
+        const last = layers[layers.length - 1] || "";
+        const toks = last.split(/\s+/);
+        if (toks.length >= 2) {
+          return [parseCssPosRatio(toks[0], fbX), parseCssPosRatio(toks[1], fbY)];
+        }
+      } catch {}
+      return [fbX, fbY];
+    };
+
+    const hasBodyWallpaper = () => {
+      try {
+        if (!document.body || document.body.hasAttribute("data-dream-skin-video")) return false;
+        const bgImg = getComputedStyle(document.body).backgroundImage || "";
+        return bgImg.includes("url(");
+      } catch {
+        return false;
+      }
+    };
+
+    const releaseGpuTile = (el) => {
+      const prev = gpuActiveTiles.get(el);
+      if (prev) {
+        gpuActiveTiles.delete(el);
+        if (prev.url) {
+          const oldUrl = prev.url;
+          setTimeout(() => {
+            gpuAllBlobUrls.delete(oldUrl);
+            try { URL.revokeObjectURL(oldUrl); } catch {}
+          }, 300);
+        }
+      }
+      el.removeAttribute("data-dream-lg-gpu");
+      el.style.removeProperty("--ds-lg-gpu-bg");
+    };
+
+    const initGpuTileEngine = () => {
+      const src = artUrl || artDataUrl;
+      if (!gl || !src) return false;
+      const comp = (type, code) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, code);
+        gl.compileShader(sh);
+        return gl.getShaderParameter(sh, gl.COMPILE_STATUS) ? sh : null;
+      };
+      const vs = comp(gl.VERTEX_SHADER, GPU_VERT);
+      const fs = comp(gl.FRAGMENT_SHADER, GPU_FRAG);
+      if (!vs || !fs) return false;
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return false;
+      gpuProgram = prog;
+      gpuArtBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, gpuArtBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const posLoc = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+      gpuLocs = {};
+      for (const n of [
+        "uArt", "uArtRes", "uArtFocus", "uViewport", "uRect", "uRadius", "uBezel", "uScale",
+        "uBlurLod", "uAccent", "uAccentAlt", "uIsDark", "uTintAlpha", "uRimMul", "uDispMix",
+        "uLightDir", "uSmoked",
+      ]) {
+        gpuLocs[n] = gl.getUniformLocation(prog, n);
+      }
+      const img = new Image();
+      img.decoding = "async";
+      img.onload = () => {
+        if (disposed || !gl) return;
+        gpuArtW = img.naturalWidth || 1920;
+        gpuArtH = img.naturalHeight || 1080;
+        gpuArtTex = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, gpuArtTex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, 1);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        gpuArtReady = true;
+        refreshGpuTiles();
+        setTimeout(() => { if (!disposed) refreshGpuTiles(); }, 180);
+      };
+      img.src = src;
+      return true;
+    };
+
+    const drawGpuTileToBlob = (el, rect, key, zp, isDark, focusX, focusY) => {
+      if (!gpuProgram || !gpuArtReady || !gl || disposed) return;
+      const dpr = Math.min(1.5, Math.max(1, window.devicePixelRatio || 1));
+      const ratio = Math.min(dpr, 768 / Math.max(1, rect.width, rect.height));
+      const tw = Math.max(16, Math.round(rect.width * ratio));
+      const th = Math.max(16, Math.round(rect.height * ratio));
+      gpuCanvas.width = tw;
+      gpuCanvas.height = th;
+      gl.viewport(0, 0, tw, th);
+      gl.useProgram(gpuProgram);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, gpuArtTex);
+      gl.uniform1i(gpuLocs.uArt, 0);
+
+      const gStyle = zp.glassStyle || "crystal";
+      const isSmoked = gStyle === "smoked";
+      const isPure = gStyle === "pure";
+      const r = getRadiusPx(el, 24);
+      const bezel = clamp(22 * ((zp.bevelWidth ?? 115) / 100), 10, 34);
+      const strFactor = clamp((zp.strength ?? 132) / 128, 0.35, 1.5);
+      const scale = reducedMotion ? 0 : clamp(32 * ((zp.refract ?? 145) / 100) * strFactor, 0, 56);
+      const blurNorm = clamp((zp.blur ?? 0) / 100, 0, 2);
+      const blurLod = blurNorm > 0.01
+        ? (0.20 + blurNorm * 2.15)
+        : (isDark && !isPure ? 0.20 : 0.0);
+      const tNorm = clamp((zp.tint ?? 0) / 100, 0, 1);
+      const tintAlpha = isDark ? (0.045 + tNorm * 0.44) : (0.025 + tNorm * 0.40);
+      const rimMul = clamp(((zp.rimLight ?? 132) / 100) * ((zp.specular ?? 122) / 115), 0.15, 2.2);
+      const dispMix = clamp(0.18 + ((zp.dispersion ?? 34) / 100) * 0.72, 0.0, 0.90);
+      const angRad = (((zp.lightAngle ?? 135) - 90) * Math.PI) / 180;
+
+      gl.uniform2f(gpuLocs.uArtRes, gpuArtW, gpuArtH);
+      gl.uniform2f(gpuLocs.uArtFocus, focusX, focusY);
+      gl.uniform2f(gpuLocs.uViewport, Math.max(1, window.innerWidth), Math.max(1, window.innerHeight));
+      gl.uniform4f(gpuLocs.uRect, rect.left, rect.top, rect.width, rect.height);
+      gl.uniform1f(gpuLocs.uRadius, r);
+      gl.uniform1f(gpuLocs.uBezel, bezel);
+      gl.uniform1f(gpuLocs.uScale, scale);
+      gl.uniform1f(gpuLocs.uBlurLod, blurLod);
+      gl.uniform3f(gpuLocs.uAccent, gpuAccentUnit[0], gpuAccentUnit[1], gpuAccentUnit[2]);
+      gl.uniform3f(gpuLocs.uAccentAlt, gpuAccentAltUnit[0], gpuAccentAltUnit[1], gpuAccentAltUnit[2]);
+      gl.uniform1f(gpuLocs.uIsDark, isDark ? 1.0 : 0.0);
+      gl.uniform1f(gpuLocs.uTintAlpha, tintAlpha);
+      gl.uniform1f(gpuLocs.uRimMul, rimMul);
+      gl.uniform1f(gpuLocs.uDispMix, dispMix);
+      gl.uniform2f(gpuLocs.uLightDir, Math.cos(angRad), Math.sin(angRad));
+      gl.uniform1f(gpuLocs.uSmoked, isSmoked ? 1.0 : 0.0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+      gpuCanvas.toBlob((blob) => {
+        if (!blob || disposed || !el.isConnected) return;
+        const url = URL.createObjectURL(blob);
+        gpuAllBlobUrls.add(url);
+        const prev = gpuActiveTiles.get(el);
+        gpuActiveTiles.set(el, { key, url });
+        el.style.setProperty("--ds-lg-gpu-bg", `url("${url}")`);
+        el.setAttribute("data-dream-lg-gpu", "1");
+        if (prev?.url) {
+          const oldUrl = prev.url;
+          setTimeout(() => {
+            gpuAllBlobUrls.delete(oldUrl);
+            try { URL.revokeObjectURL(oldUrl); } catch {}
+          }, 450);
+        }
+      }, "image/png");
+    };
+
+    const flushGpuTiles = () => {
+      gpuTileRaf = 0;
+      if (disposed || !gpuArtReady) return;
+      let count = 0;
+      while (gpuTileQueue.length > 0 && count < 2) {
+        const job = gpuTileQueue.shift();
+        if (job?.el?.isConnected) {
+          drawGpuTileToBlob(job.el, job.rect, job.key, job.zp, job.isDark, job.focusX, job.focusY);
+        }
+        count += 1;
+      }
+      if (gpuTileQueue.length > 0) gpuTileRaf = requestAnimationFrame(flushGpuTiles);
+    };
+
+    const refreshGpuTiles = () => {
+      if (disposed || !gpuArtReady) return;
+      if (!hasBodyWallpaper()) {
+        for (const el of [...gpuActiveTiles.keys()]) releaseGpuTile(el);
+        return;
+      }
+      const isDark = resolvedShell() === "dark";
+      const zp = resolveLgZone("sidebar");
+      const [focusX, focusY] = getBodyArtFocus();
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const sig = `${isDark ? 1 : 0}:${zp.glassStyle}:${zp.tint}:${zp.blur}:${zp.refract}:${zp.strength}:${zp.dispersion}:${zp.bevelWidth}:${zp.rimLight}:${zp.specular}:${zp.lightAngle}:${focusX.toFixed(3)}:${focusY.toFixed(3)}:${vw}x${vh}:${reducedMotion ? 1 : 0}`;
+      const qSet = new Set(gpuTileQueue.map((j) => j.el));
+      const seen = new Set();
+      for (const el of document.querySelectorAll(SIDEBAR_LENS_SEL)) {
+        if (el.closest("#codex-dream-skin-plugin-host") || el.closest(ACTIVE_PAGE_OFF)) continue;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 24 || rect.height < 40) continue;
+        seen.add(el);
+        const key = `${Math.round(rect.left)}:${Math.round(rect.top)}:${Math.round(rect.width)}x${Math.round(rect.height)}:${sig}`;
+        if (gpuActiveTiles.get(el)?.key === key) continue;
+        if (!qSet.has(el)) {
+          gpuTileQueue.push({ el, rect, key, zp, isDark, focusX, focusY });
+          qSet.add(el);
+        }
+      }
+      for (const oldEl of [...gpuActiveTiles.keys()]) {
+        if (!seen.has(oldEl) || !oldEl.isConnected) releaseGpuTile(oldEl);
+      }
+      if (gpuTileQueue.length > 0 && !gpuTileRaf) gpuTileRaf = requestAnimationFrame(flushGpuTiles);
+    };
+    initGpuTileEngine();
+
     let opticsRaf = 0;
     let opticsDeferTimer = 0;
     const refreshAllOptics = (deferMs = 0) => {
@@ -2635,6 +3006,7 @@
         syncSurfaceMarkers();
         syncComposerMenuMarkers();
         syncSvgLenses();
+        refreshGpuTiles();
         syncBubbleNodes();
         queueBubbleLenses();
         observeLensNodes();
@@ -2886,6 +3258,7 @@
               const rgba = new Uint8ClampedArray(ctx.getImageData(0, 0, w, h).data);
               artAnalysis = { ...(artAnalysis || {}), width: img.naturalWidth, height: img.naturalHeight, ratio, pixelGrid: { w, h, rgba } };
               localColorCache.clear();
+              try { window.__dsLgRefreshAurora?.(); } catch {}
             }
           } catch {}
           window.__dsWallpaperGridLoading = false;
@@ -2903,7 +3276,7 @@
       return parts.length >= 3 ? `${Math.round(parts[0])},${Math.round(parts[1])},${Math.round(parts[2])}` : fallback;
     };
     const boostPrismRgb = (r, g, b, isDark, hueShift = 0) => {
-      const hsl = rgbToHsl(r, g, b);
+      const hsl = rgbToHsl({ r, g, b });
       const h = (hsl.h + hueShift + 360) % 360;
       const s = Math.max(0.54, Math.min(0.92, hsl.s < 0.14 ? 0.58 : hsl.s * 1.25));
       const l = isDark ? Math.max(0.60, Math.min(0.80, hsl.l + 0.14)) : Math.max(0.50, Math.min(0.68, hsl.l));
@@ -2961,13 +3334,13 @@
           const iy = Math.max(0, Math.min(grid.h - 1, Math.floor((offY + clamp(sy, 0, 1) * visH) * grid.h)));
           const idx = (iy * grid.w + ix) * 4;
           const r = grid.rgba[idx], g = grid.rgba[idx + 1], b = grid.rgba[idx + 2];
-          const hsl = rgbToHsl(r, g, b);
+          const hsl = rgbToHsl({ r, g, b });
           const wt = 0.25 + hsl.s * 2.2;
           wSum += wt; rSum += r * wt; gSum += g * wt; bSum += b * wt;
           if (hsl.s > bestSat) {
             secSat = bestSat; secR = bestR; secG = bestG; secB = bestB;
             bestSat = hsl.s; bestR = r; bestG = g; bestB = b;
-          } else if (hsl.s > secSat && Math.abs(hsl.h - rgbToHsl(bestR, bestG, bestB).h) > 18) {
+          } else if (hsl.s > secSat && Math.abs(hsl.h - rgbToHsl({ r: bestR, g: bestG, b: bestB }).h) > 18) {
             secSat = hsl.s; secR = r; secG = g; secB = b;
           }
         }
@@ -3005,6 +3378,7 @@
       lastAmbientScan = 0;
       lightRectDirty = true;
       refreshAllOptics();
+      try { window.__dsLgRefreshAurora?.(); } catch {}
       for (const t of activeSegTracks) syncSegmentedTrack(t, false, true);
     };
     sizeFxCanvas();
@@ -3015,8 +3389,9 @@
       painted.length = 0;
     };
 
-    // === 100% GPU-Composited Bevel Point-Light (ZERO subtree recalcs, ZERO querySelectorAll on pointermove, 0.00px edge drift!) ===
-    // Mounts a single `contain: strict` leaf rig inside the hovered glass shell and drives ONLY GPU `transform` + `opacity` on the orb.
+    // === 100% GPU-Composited Isolated Viewport Bevel Point-Light ===
+    // Mounts on document.body as `position: fixed` matching the card's exact rect & 4-corner radii so hovering
+    // the 864px sidebar or any glass slab NEVER triggers SVG backdrop-filter re-rasterization (silky 144Hz!).
     const plHost = document.createElement("span");
     plHost.className = "ds-lg-bevel-pl";
     plHost.setAttribute("aria-hidden", "true");
@@ -3030,7 +3405,8 @@
     const isRunningProtected = (el) => {
       if (!el) return true;
       if (el.getAttribute("data-dream-lg-running") === "active" || el.getAttribute("data-dream-lg-running") === "fade") return true;
-      if (el.getAttribute("data-dream-lg-zone") === "composerWork" && el.closest('[data-dream-lg-composer][data-dream-lg-running]')) return true;
+      const z = el.getAttribute("data-dream-lg-zone");
+      if ((z === "composerWork" || z === "composerChat") && el.closest('[data-dream-lg-composer][data-dream-lg-running]')) return true;
       return false;
     };
     const clearPointLights = (detach = false) => {
@@ -3039,6 +3415,18 @@
         if (plHost.parentNode) plHost.remove();
         plMountedCard = null;
       }
+    };
+    const syncPointLightBox = (card, rect) => {
+      const rr = getCornerRadii(card, 20);
+      const zone = card.getAttribute("data-dream-lg-zone");
+      plHost.style.left = `${rect.left.toFixed(1)}px`;
+      plHost.style.top = `${rect.top.toFixed(1)}px`;
+      plHost.style.width = `${rect.width.toFixed(1)}px`;
+      plHost.style.height = `${rect.height.toFixed(1)}px`;
+      plHost.style.borderRadius = `${rr[0]}px ${rr[1]}px ${rr[2]}px ${rr[3]}px`;
+      plHost.style.padding = zone === "workRail" ? "0 1.75px 1.75px 1.75px"
+        : zone === "codexRail" ? "1.75px 1.75px 0 1.75px"
+        : "1.75px";
     };
     const mountPointLight = (card) => {
       if (!card || !card.isConnected || isRunningProtected(card)) {
@@ -3050,7 +3438,7 @@
         return false;
       }
       const cs = getComputedStyle(card);
-      if (cs.position === "static" || cs.visibility === "hidden" || cs.display === "none") {
+      if (cs.visibility === "hidden" || cs.display === "none" || parseFloat(cs.opacity || "1") < 0.08) {
         clearPointLights(true);
         return false;
       }
@@ -3061,12 +3449,13 @@
       }
       lightCardRect = rect;
       lightRectDirty = false;
-      if (plMountedCard !== card || plHost.parentElement !== card) {
+      if (plMountedCard !== card || !plHost.isConnected) {
         const lp = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
         const spec = sampleLocalSpectrum(rect, resolvedShell() === "dark", lp.fxLocalColorSampling !== false);
         plHost.style.setProperty("--ds-pl-c0", spec[0].replace(/,/g, " "));
         plHost.style.setProperty("--ds-pl-c1", spec[1].replace(/,/g, " "));
-        card.appendChild(plHost);
+        syncPointLightBox(card, rect);
+        if (!plHost.isConnected) (document.body || root).appendChild(plHost);
         plMountedCard = card;
       }
       return true;
@@ -3145,7 +3534,7 @@
         clearPointLights(true);
       }
     };
-    const onLightScroll = () => { lightRectDirty = true; };
+    const onLightScroll = () => { lightRectDirty = true; clearPointLights(false); };
     document.addEventListener("visibilitychange", onVisChangeFx);
     document.addEventListener("scroll", onLightScroll, { capture: true, passive: true });
 
@@ -3184,7 +3573,7 @@
     let capSetR = 0;
     const capState = { active: false, x: 0, y: 0, vx: 0, vy: 0, tx: 0, ty: 0, tw: 0, th: 0, alpha: 0, targetAlpha: 0, r: 12 };
 
-    // Option C: Sculpted 3D Thick-Glass Raised Keycap Pill (ZERO cheap white blur! Crisp upper specular lip + grounded underside shadow, sits cleanly BEHIND z-index: 1 menu text!)
+    // Ultra-Clear Feather-Light Crystal Glass Wafer Hover Tile (Option A stretch & rebound physics, wafer-thin & hyper-transparent — ZERO chalky white fill!)
     const applyCapsuleStyle = (isInMenu = false) => {
       const isDark = resolvedShell() === "dark";
       const gStyle = (window.__dsCurrentLiveParams?.glassStyle) || "crystal";
@@ -3192,35 +3581,28 @@
       capsule.style.zIndex = isInMenu ? "0" : "2147482990";
       capsule.style.backdropFilter = "none";
       capsule.style.webkitBackdropFilter = "none";
-      if (isInMenu) {
-        if (isDark) {
-          capsule.style.background = gStyle === "smoked"
-            ? "linear-gradient(180deg, rgba(255,255,255,0.22) 0%, rgba(196,210,235,0.10) 56%, rgba(14,18,30,0.18) 100%)"
-            : "linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(232,240,255,0.06) 58%, rgba(255,255,255,0.11) 100%)";
-          capsule.style.boxShadow =
-            "inset 0 1.5px 1px rgba(255,255,255,0.62), inset 1px 0 0 rgba(255,255,255,0.26), inset 0 -2px 4px rgba(0,0,0,0.34), inset 0 0 0 1px rgba(255,255,255,0.24), 0 6px 14px -4px rgba(0,0,0,0.48), 0 1px 3px rgba(0,0,0,0.28)";
-        } else if (gStyle === "smoked") {
-          capsule.style.background =
-            "linear-gradient(180deg, rgba(255,255,255,0.56) 0%, rgba(226,232,242,0.26) 54%, rgba(180,190,208,0.28) 100%)";
-          capsule.style.boxShadow =
-            "inset 0 1.5px 1px rgba(255,255,255,0.96), inset 1px 0 1px rgba(255,255,255,0.64), inset 0 -2px 4px rgba(18,26,44,0.16), inset 0 0 0 1px rgba(255,255,255,0.68), 0 6px 14px -4px rgba(14,22,40,0.22), 0 1.5px 3px rgba(14,22,40,0.12)";
-        } else {
-          // Crystal Thick-Glass Raised Pill: pure translucent sheen + sculptural bevel highlight & underside contact shadow (zero milky wash!)
-          capsule.style.background =
-            "linear-gradient(180deg, rgba(255,255,255,0.42) 0%, rgba(246,250,255,0.10) 56%, rgba(232,238,250,0.22) 100%)";
-          capsule.style.boxShadow =
-            "inset 0 1.5px 1px rgba(255,255,255,0.98), inset 1.25px 0 0.5px rgba(255,255,255,0.68), inset 0 -2px 4px rgba(18,28,48,0.13), inset 0 0 0 1px rgba(18,28,48,0.11), 0 5px 13px -3px rgba(16,24,44,0.18), 0 1.5px 3px rgba(16,24,44,0.09)";
-        }
+      if (isDark) {
+        capsule.style.background = isInMenu
+          ? "linear-gradient(172deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.025) 42%, rgba(255,255,255,0.06) 100%)"
+          : "linear-gradient(172deg, rgba(255,255,255,0.11) 0%, rgba(255,255,255,0.015) 45%, rgba(255,255,255,0.045) 100%)";
+        capsule.style.border = "0.75px solid rgba(255,255,255,0.34)";
+        capsule.style.boxShadow =
+          "inset 0 1px 0.5px rgba(255,255,255,0.54), inset 0 -1px 1.2px rgba(0,0,0,0.26), 0 0 0 0.5px rgba(0,0,0,0.28), 0 2px 7px -2px rgba(0,0,0,0.28)";
+      } else if (gStyle === "smoked") {
+        capsule.style.background = isInMenu
+          ? "linear-gradient(172deg, rgba(255,255,255,0.28) 0%, rgba(236,242,252,0.06) 44%, rgba(210,218,232,0.12) 100%)"
+          : "linear-gradient(172deg, rgba(255,255,255,0.20) 0%, rgba(232,238,248,0.04) 46%, rgba(206,214,228,0.09) 100%)";
+        capsule.style.border = "0.75px solid rgba(255,255,255,0.74)";
+        capsule.style.boxShadow =
+          "inset 0 1px 0.5px rgba(255,255,255,0.92), inset 0 -1px 1.2px rgba(18,28,50,0.12), 0 0 0 0.5px rgba(18,28,48,0.12), 0 2px 6px -2px rgba(16,24,44,0.12)";
       } else {
-        // Sidebar / viewport floating raised keycap outline: crystal clear over text with sculpted top highlight & crisp depth
-        capsule.style.background = isDark
-          ? "linear-gradient(180deg, rgba(255,255,255,0.12) 0%, rgba(255,255,255,0.03) 60%, rgba(0,0,0,0.08) 100%)"
-          : (gStyle === "smoked"
-            ? "linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(220,226,238,0.14) 60%, rgba(188,196,212,0.18) 100%)"
-            : "linear-gradient(180deg, rgba(255,255,255,0.26) 0%, rgba(246,250,255,0.06) 60%, rgba(230,238,250,0.14) 100%)");
-        capsule.style.boxShadow = isDark
-          ? "inset 0 1.5px 0 rgba(255,255,255,0.46), inset 0 -1.5px 3px rgba(0,0,0,0.26), inset 0 0 0 1px rgba(255,255,255,0.22), 0 4px 12px -4px rgba(0,0,0,0.34)"
-          : "inset 0 1.5px 0 rgba(255,255,255,0.95), inset 0 -1.5px 3px rgba(18,28,48,0.10), inset 0 0 0 1px rgba(18,28,48,0.11), 0 4px 12px -4px rgba(16,24,44,0.14)";
+        // Hyper-transparent featherlight crystal glass wafer: water-clear interior + hairline optical rim + sharp top catchlight + tight hugging contact shadow
+        capsule.style.background = isInMenu
+          ? "linear-gradient(172deg, rgba(255,255,255,0.20) 0%, rgba(255,255,255,0.025) 36%, rgba(255,255,255,0.01) 68%, rgba(255,255,255,0.09) 100%)"
+          : "linear-gradient(172deg, rgba(255,255,255,0.14) 0%, rgba(255,255,255,0.015) 38%, rgba(255,255,255,0.008) 70%, rgba(255,255,255,0.06) 100%)";
+        capsule.style.border = "0.75px solid rgba(255,255,255,0.68)";
+        capsule.style.boxShadow =
+          "inset 0 1px 0.5px rgba(255,255,255,0.94), inset 0 -1px 1.2px rgba(20,30,54,0.10), inset 1px 0 0.5px rgba(255,255,255,0.46), inset -1px 0 0.5px rgba(22,32,56,0.07), 0 0 0 0.5px rgba(18,28,48,0.11), 0 2px 6px -2px rgba(16,24,44,0.10)";
       }
     };
 
@@ -3239,6 +3621,10 @@
 
     const fadeOutCapsule = () => {
       if (!capState.active) return;
+      if (document.hidden) {
+        clearCapsule();
+        return;
+      }
       capState.targetAlpha = 0;
       lastRow = null;
       lastCapEvtTarget = null;
@@ -3248,15 +3634,16 @@
       }
     };
 
-    // 144Hz GPU-Only spring step: NEVER writes width/height/borderRadius inside rAF (0 layout reflows per sweep!)
-    const CAP_OMEGA = (2 * Math.PI) / 0.052; // ~52ms instant-follow critically-damped response
+    // HarmonyOS 7 Under-Damped Liquid Droplet Spring: instant lock-on, directional stretch while sliding, elastic rebound on settle!
+    const CAP_OMEGA = (2 * Math.PI) / 0.072; // ~72ms zero-lag liquid follow (~30ms to 95%)
     const CAP_K = CAP_OMEGA * CAP_OMEGA;
-    const CAP_C = 2 * 0.90 * CAP_OMEGA;
+    const CAP_C = 2 * 0.68 * CAP_OMEGA;      // ζ=0.68 crisp elastic overshoot & rebound (~5.4%)
 
     const stepCapsule = (now) => {
       capRaf = 0;
       if (disposed || !capState.active) return;
-      const frameDt = Math.min(0.032, Math.max(0.002, ((now - lastCapTime) || 6.94) / 1000));
+      // Use true wall-clock dt up to 64ms so the capsule NEVER slows into slow-motion drag under load!
+      const frameDt = Math.min(0.064, Math.max(0.002, ((now - lastCapTime) || 6.94) / 1000));
       lastCapTime = now;
       const subSteps = Math.max(1, Math.ceil(frameDt / 0.004));
       const dt = frameDt / subSteps;
@@ -3266,16 +3653,19 @@
         capState.vy += (-CAP_K * (capState.y - capState.ty) - CAP_C * capState.vy) * dt;
         capState.y += capState.vy * dt;
       }
-      const alphaRate = capState.targetAlpha > capState.alpha ? 48 : 28;
+      const alphaRate = capState.targetAlpha > capState.alpha ? 62 : 34;
       capState.alpha += (capState.targetAlpha - capState.alpha) * Math.min(1, alphaRate * frameDt);
 
-      // Subtle vertical-only velocity droplet stretch (100% GPU compositor transform, ZERO horizontal scrollbar!)
-      const stretchY = 1 + Math.min(0.08, Math.abs(capState.vy) / 5200);
-      capsule.style.transform = `translate3d(${capState.x.toFixed(1)}px, ${capState.y.toFixed(1)}px, 0) scale(1, ${stretchY.toFixed(4)})`;
+      // Volume-preserving liquid droplet stretch along travel direction (vertical menus/sidebar stretch Y & gently tuck X!)
+      const syRaw = 1 + Math.min(0.28, Math.abs(capState.vy) / 1700);
+      const sxRaw = 1 + Math.min(0.16, Math.abs(capState.vx) / 2000);
+      const scaleY = syRaw / Math.sqrt(sxRaw);
+      const scaleX = sxRaw / Math.sqrt(syRaw);
+      capsule.style.transform = `translate3d(${capState.x.toFixed(1)}px, ${capState.y.toFixed(1)}px, 0) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
       capsule.style.opacity = capState.alpha.toFixed(3);
 
       const posDone = Math.abs(capState.x - capState.tx) < 0.25 && Math.abs(capState.y - capState.ty) < 0.25 &&
-        Math.abs(capState.vx) < 2 && Math.abs(capState.vy) < 2;
+        Math.abs(capState.vx) < 2.5 && Math.abs(capState.vy) < 2.5;
       const alphaDone = Math.abs(capState.alpha - capState.targetAlpha) < 0.015;
 
       if (capState.targetAlpha === 0 && capState.alpha < 0.02) {
@@ -3300,7 +3690,11 @@
         return;
       }
       const row = target.closest("[data-app-action-sidebar-thread-row]") || target.closest(rowSelector);
-      if (!row || !scope.contains(row) || row.matches(':disabled,[aria-disabled="true"],[role="switch"]')) return;
+      if (!row || !scope.contains(row) || row.matches(':disabled,[aria-disabled="true"],[role="switch"]')) {
+        // Moving onto non-interactive text/dividers inside the same menu (e.g. Usage popover body above "管理用量") MUST dismiss the hover tile!
+        if (capState.active && capState.targetAlpha > 0) fadeOutCapsule();
+        return;
+      }
       if (lastRow === row && capState.active && capState.targetAlpha > 0) return;
 
       const dest = row.getBoundingClientRect();
@@ -3369,6 +3763,8 @@
     };
     document.addEventListener("pointerover", moveCapsule, { passive: true });
     document.addEventListener("pointerout", onCapsuleLeave, { passive: true });
+    document.documentElement.addEventListener("pointerleave", fadeOutCapsule, { passive: true });
+    window.addEventListener("blur", fadeOutCapsule);
     document.addEventListener("focusin", moveCapsule);
     document.addEventListener("scroll", onCapsuleScroll, true);
     document.addEventListener("pointerdown", clearCapsule, { passive: true });
@@ -3418,17 +3814,26 @@
           setSpringTarget(activePress.el, { ts: 1 });
         }
       }
-      // Instant-response 144Hz hover capsule fast-path (O(1) target pointer check — catches rapid sweeps on first hardware tick!)
+      // Instant-response 144Hz hover capsule fast-path + bulletproof dismissal when leaving row/popover (including Radix pointer-events:none backdrops!)
       if (e.target !== lastCapEvtTarget) {
         lastCapEvtTarget = e.target;
-        if (activeScope && e.target instanceof Node && activeScope.contains(e.target)) {
+        if (e.target instanceof Element && (activeScope?.contains(e.target) || e.target.closest?.(rowScope))) {
           moveCapsule(e);
+        } else if (capState.active && capState.targetAlpha > 0) {
+          fadeOutCapsule();
+        }
+      } else if (capState.active && capState.targetAlpha > 0 && lastRow?.isConnected) {
+        // Radix modal dropdowns set pointer-events:none on body, so moving off "管理用量" onto wallpaper can keep e.target on <html>; dismiss cleanly by live row bounds!
+        const lr = lastRow.getBoundingClientRect();
+        if (e.clientX < lr.left - 3 || e.clientX > lr.right + 3 || e.clientY < lr.top - 3 || e.clientY > lr.bottom + 3) {
+          fadeOutCapsule();
         }
       }
       // Zero-DOM-query GPU point-light update: NO querySelectorAll, NO getComputedStyle!
       if (plMountedCard && !reducedMotion && !liteMotion) {
         if (lightRectDirty && plMountedCard.isConnected) {
           lightCardRect = plMountedCard.getBoundingClientRect();
+          syncPointLightBox(plMountedCard, lightCardRect);
           lightRectDirty = false;
         }
         if (lightCardRect) {
@@ -3567,69 +3972,104 @@
       }
       return null;
     };
-    // === 100% GPU-Composited Running-Task Prism Comet Rotor (ZERO @property repaint, ZERO 3x drop-shadow!) ===
-    const auroraBloom = document.createElement("span");
-    auroraBloom.className = "ds-lg-aurora-bloom";
-    auroraBloom.setAttribute("aria-hidden", "true");
-    auroraBloom.setAttribute("data-dream-motion-overlay", "aurora");
-    const auroraBloomRotor = document.createElement("span");
-    auroraBloomRotor.className = "ds-lg-aurora-rotor";
-    auroraBloom.appendChild(auroraBloomRotor);
-
-    const auroraLayer = document.createElement("span");
-    auroraLayer.className = "ds-lg-aurora-layer";
-    auroraLayer.setAttribute("aria-hidden", "true");
-    auroraLayer.setAttribute("data-dream-motion-overlay", "aurora");
-    const auroraRotor = document.createElement("span");
-    auroraRotor.className = "ds-lg-aurora-rotor";
-    auroraLayer.appendChild(auroraRotor);
-
+    // === 1:1 Antigravity Pure-CSS ::after Running-Task Aurora (0.00px perfect alignment on Chat single-line/multi-line, Work & Codex + live wallpaper/theme pearlescent color adaptation!) ===
     let auroraTarget = null;
-    const syncAuroraSize = () => {
+    let lastAuroraPalKey = "";
+    let settledTimer = 0;
+
+    const parseRgbTuple = (commaStr, isDark) => {
+      const p = String(commaStr || "").split(",").map(Number);
+      if (p.length < 3 || p.some((n) => !Number.isFinite(n))) return isDark ? [180, 162, 238] : [224, 118, 86];
+      return [p[0], p[1], p[2]];
+    };
+    const toAntigravityAuroraRgb = (commaStr, isDark, isPearl = false) => {
+      const [r, g, b] = parseRgbTuple(commaStr, isDark);
+      const hsl = rgbToHsl({ r, g, b });
+      const h = isPearl ? (hsl.h - 14 + 360) % 360 : hsl.h;
+      const s = isPearl
+        ? Math.max(0.42, Math.min(0.76, hsl.s < 0.14 ? 0.46 : hsl.s * 0.92))
+        : Math.max(0.54, Math.min(0.84, hsl.s < 0.14 ? 0.58 : hsl.s * 1.08));
+      const l = isPearl
+        ? (isDark ? Math.max(0.80, Math.min(0.90, hsl.l + 0.18)) : Math.max(0.78, Math.min(0.88, hsl.l + 0.14)))
+        : (isDark ? Math.max(0.64, Math.min(0.74, hsl.l + 0.10)) : Math.max(0.58, Math.min(0.66, hsl.l)));
+      return hslToRgbStr(h, s, l);
+    };
+
+    const syncAuroraSize = (forcePalette = false) => {
       if (!auroraTarget || !auroraTarget.isConnected) return;
       const r = auroraTarget.getBoundingClientRect();
       if (r.width < 20 || r.height < 16) return;
-      const d = `${Math.max(240, Math.ceil(Math.hypot(r.width, r.height)) + 20)}px`;
-      if (auroraLayer.style.getPropertyValue("--ds-aurora-d") !== d) {
-        auroraLayer.style.setProperty("--ds-aurora-d", d);
-        auroraBloom.style.setProperty("--ds-aurora-d", d);
-      }
+      const isDark = resolvedShell() === "dark";
+      const lp = window.__dsCurrentLiveParams || DEFAULT_LIVE_PARAMS;
+      const useLocal = lp.fxLocalColorSampling !== false;
+      const zone = auroraTarget.getAttribute("data-dream-lg-zone") || "";
+      const palKey = `${THEME.id || ""}:${isDark ? 1 : 0}:${useLocal ? 1 : 0}:${zone}:${Math.round(r.left / 48)},${Math.round(r.top / 48)},${Math.round(r.width / 48)}:${artAnalysis?.pixelGrid ? 1 : 0}`;
+      if (!forcePalette && palKey === lastAuroraPalKey) return;
+      lastAuroraPalKey = palKey;
+
+      const spec = sampleLocalSpectrum(r, isDark, useLocal);
+      const cB = toAntigravityAuroraRgb(spec[0], isDark, false);
+      const cA = toAntigravityAuroraRgb(spec[1] || spec[0], isDark, true);
+      auroraTarget.style.setProperty("--ds-aurora-b", cB);
+      auroraTarget.style.setProperty("--ds-aurora-a", cA);
     };
+    window.__dsLgRefreshAurora = () => syncAuroraSize(true);
+
     const mountAuroraRotor = (shell) => {
       if (!shell || !shell.isConnected) return;
       const target = shell.matches('[data-dream-lg-zone]')
         ? shell
-        : (shell.querySelector('[data-dream-lg-zone="composerWork"]') || shell);
+        : (shell.querySelector('[data-dream-lg-zone="composerWork"], [data-dream-lg-zone="composerChat"], [data-dream-lg-zone="composerCodex"]') || shell);
       if (!target || !target.isConnected) return;
       if (plMountedCard === target || target.contains(plHost)) clearPointLights(true);
-      if (auroraTarget !== target || auroraLayer.parentElement !== target) {
+      target.removeAttribute("data-dream-lg-settled");
+      if (auroraTarget !== target) {
+        if (auroraTarget) {
+          auroraTarget.style.removeProperty("--ds-aurora-a");
+          auroraTarget.style.removeProperty("--ds-aurora-b");
+        }
         auroraTarget = target;
-        target.appendChild(auroraBloom);
-        target.appendChild(auroraLayer);
+        lastAuroraPalKey = "";
       }
-      syncAuroraSize();
+      syncAuroraSize(true);
     };
-    const unmountAuroraRotor = () => {
-      if (auroraBloom.parentNode) auroraBloom.remove();
-      if (auroraLayer.parentNode) auroraLayer.remove();
+    const unmountAuroraRotor = (emitSettle = false) => {
+      const prev = auroraTarget;
       auroraTarget = null;
+      lastAuroraPalKey = "";
+      if (prev) {
+        if (emitSettle && prev.isConnected && !document.hidden) {
+          prev.setAttribute("data-dream-lg-settled", "1");
+          clearTimeout(settledTimer);
+          settledTimer = setTimeout(() => {
+            settledTimer = 0;
+            prev.removeAttribute("data-dream-lg-settled");
+            prev.style.removeProperty("--ds-aurora-a");
+            prev.style.removeProperty("--ds-aurora-b");
+          }, 720);
+        } else {
+          prev.removeAttribute("data-dream-lg-settled");
+          prev.style.removeProperty("--ds-aurora-a");
+          prev.style.removeProperty("--ds-aurora-b");
+        }
+      }
     };
 
-    const clearRunningComposer = () => {
+    const clearRunningComposer = (emitSettle = false) => {
       clearTimeout(busyStopTimer);
       clearTimeout(busyFadeTimer);
       busyStopTimer = busyFadeTimer = 0;
       runningSurface?.removeAttribute("data-dream-lg-running");
       runningSurface = null;
-      unmountAuroraRotor();
+      unmountAuroraRotor(emitSettle);
       root.removeAttribute("data-dream-lg-busy");
     };
-    const syncBusyState = () => {
-      if (disposed || document.hidden) return;
-      if (runningSurface && !isVisibleBusyNode(runningSurface)) clearRunningComposer();
+    const syncBusyState = (ignoreHidden = false) => {
+      if (disposed || (!ignoreHidden && document.hidden)) return;
+      if (runningSurface && !isVisibleBusyNode(runningSurface)) clearRunningComposer(false);
       const shell = findRunningComposer();
       if (shell) {
-        if (runningSurface && runningSurface !== shell) clearRunningComposer();
+        if (runningSurface && runningSurface !== shell) clearRunningComposer(false);
         clearTimeout(busyStopTimer);
         clearTimeout(busyFadeTimer);
         busyStopTimer = busyFadeTimer = 0;
@@ -3640,21 +4080,22 @@
       } else if (runningSurface?.getAttribute("data-dream-lg-running") === "active" && !busyStopTimer) {
         busyStopTimer = setTimeout(() => {
           busyStopTimer = 0;
-          if (document.hidden) return;
+          if (!ignoreHidden && document.hidden) return;
           if (findRunningComposer()) {
-            syncBusyState();
+            syncBusyState(ignoreHidden);
             return;
           }
           if (!isVisibleBusyNode(runningSurface)) {
-            clearRunningComposer();
+            clearRunningComposer(false);
             return;
           }
           runningSurface?.setAttribute("data-dream-lg-running", "fade");
           root.removeAttribute("data-dream-lg-busy");
-          busyFadeTimer = setTimeout(clearRunningComposer, 320);
+          busyFadeTimer = setTimeout(() => clearRunningComposer(true), 260);
         }, 170);
       }
     };
+    window.__dsLgSyncBusy = (ignoreHidden = false) => syncBusyState(Boolean(ignoreHidden));
     const queueBusyState = () => {
       if (busyFrame || document.hidden) return;
       busyFrame = requestAnimationFrame(() => {
@@ -3771,17 +4212,17 @@
     window.addEventListener("resize", followSidebarPreview);
     for (const host of document.querySelectorAll("[popover]:popover-open")) bindSidebarPreview(host);
 
-    // === Apple iOS 26 Gaussian Blur Content/View Switch Transition (205ms GPU blur-to-sharp, cleanly cleared after animation!) ===
-    const viewBlurAt = new WeakMap();
-    const viewBlurTimers = new WeakMap();
-    const triggerIos26ViewBlur = (el) => {
+    // === HarmonyOS 7 Motion Engine: 0px-Blur Crisp Enter + Exit-Only Gaussian Blur Dissolve ===
+    const viewEnterAt = new WeakMap();
+    const viewEnterTimers = new WeakMap();
+    const triggerH7ViewEnter = (el) => {
       if (disposed || reducedMotion || liteMotion || document.hidden) return;
       if (window.__dsCurrentLiveParams?.fxPopTransition === false) return;
       if (!el || !el.isConnected) return;
       const nowMs = performance.now();
-      if (nowMs - (viewBlurAt.get(el) || 0) < 160) return;
-      viewBlurAt.set(el, nowMs);
-      const prevTimer = viewBlurTimers.get(el);
+      if (nowMs - (viewEnterAt.get(el) || 0) < 160) return;
+      viewEnterAt.set(el, nowMs);
+      const prevTimer = viewEnterTimers.get(el);
       if (prevTimer) clearTimeout(prevTimer);
       el.removeAttribute("data-dream-lg-view-enter");
       requestAnimationFrame(() => {
@@ -3790,40 +4231,198 @@
         const finish = () => {
           el.removeAttribute("data-dream-lg-view-enter");
           el.removeEventListener("animationend", onEnd);
-          const tid = viewBlurTimers.get(el);
-          if (tid) { clearTimeout(tid); viewBlurTimers.delete(el); }
+          const tid = viewEnterTimers.get(el);
+          if (tid) { clearTimeout(tid); viewEnterTimers.delete(el); }
         };
         const onEnd = (ev) => {
-          if (ev.target === el && ev.animationName === "ds-ios26-view-in") finish();
+          if (ev.target === el && ev.animationName === "ds-h7-view-enter") finish();
         };
         el.addEventListener("animationend", onEnd);
-        viewBlurTimers.set(el, setTimeout(finish, 260));
+        viewEnterTimers.set(el, setTimeout(finish, 210));
       });
     };
-    const triggerActiveContentViewBlur = (inSettings = false) => {
+    const triggerActiveContentViewEnter = (inSettings = false) => {
       if (inSettings) {
         const panel = document.querySelector("[data-settings-panel]");
-        if (panel) triggerIos26ViewBlur(panel);
+        if (panel) triggerH7ViewEnter(panel);
         return;
       }
-      const activePage = document.querySelector('[data-app-shell-active-page="true"]:not([inert])');
+      const activePage = document.querySelector('[data-app-shell-active-page="true"]');
       const target = activePage?.querySelector('.thread-scroll-container, [role="main"]')
         || activePage
         || document.querySelector('.thread-scroll-container, main [role="main"]');
-      if (target) triggerIos26ViewBlur(target);
+      if (target) triggerH7ViewEnter(target);
     };
+    // STRICTLY exclude `Codex v` mode dropdown trigger & `Chat | Work` segmented switcher (prevents Codex flash & Work FLIP detach!)
     const onViewSwitchClick = (e) => {
       const target = e.target;
       if (!target || target.closest?.("#codex-dream-skin-plugin-host")) return;
       if (target.closest?.("[data-settings-panel-slug]")) {
-        requestAnimationFrame(() => triggerActiveContentViewBlur(true));
+        requestAnimationFrame(() => triggerActiveContentViewEnter(true));
         return;
       }
-      if (target.closest?.('aside.app-shell-left-panel :is([data-app-action-sidebar-thread-row], nav a, nav button, button[aria-label*="切换模式"], button[aria-label*="Switch mode" i]), [role="group"]:has(> [class*="indicator-"]) > button[aria-pressed]')) {
-        requestAnimationFrame(() => triggerActiveContentViewBlur(false));
+      if (target.closest?.('aside.app-shell-left-panel :is([data-app-action-sidebar-thread-row], nav a)')) {
+        requestAnimationFrame(() => triggerActiveContentViewEnter(false));
       }
     };
     document.addEventListener("click", onViewSwitchClick, { capture: true, passive: true });
+
+    // === HarmonyOS 7 Exit-Only Gaussian Blur Dissolve Controller (Popovers / Menus / Dialogs) ===
+    const EXIT_POPUP_SEL = '[popover]:not([role="tooltip"]):not([popover="hint"]):not([data-dream-lg-sidebar-preview]), [data-radix-menu-content], [data-dream-lg-menu], [role="dialog"]';
+    const trackedPopups = new Map();
+    const exitGhostFired = new WeakSet();
+    const activeExitGhosts = new Set();
+
+    const findExitPopupHost = (el) => {
+      if (!(el instanceof Element)) return null;
+      if (el.closest?.('#codex-dream-skin-plugin-host, [data-dream-motion-overlay]')) return null;
+      const host = el.closest?.('[popover]:not([role="tooltip"]):not([popover="hint"]):not([data-dream-lg-sidebar-preview])')
+        || el.closest?.('[data-radix-menu-content], [data-dream-lg-menu], [role="dialog"]')
+        || (el.matches?.(EXIT_POPUP_SEL) ? el : null);
+      if (!host || host.closest?.('#codex-dream-skin-plugin-host, [data-dream-motion-overlay]')) return null;
+      return host;
+    };
+
+    const countSubtreeElements = (node, limit = 140) => {
+      let count = 0;
+      const stack = [node];
+      while (stack.length > 0) {
+        const cur = stack.pop();
+        for (let ch = cur.firstElementChild; ch; ch = ch.nextElementSibling) {
+          count += 1;
+          if (count > limit) return count;
+          if (ch.firstElementChild) stack.push(ch);
+        }
+      }
+      return count;
+    };
+
+    const sanitizeExitClone = (host) => {
+      try {
+        if (!host || countSubtreeElements(host, 140) > 140) return null;
+        const frag = document.createDocumentFragment();
+        for (const child of host.childNodes) {
+          if (child.nodeType === 1 && child.hasAttribute("data-dream-motion-overlay")) continue;
+          const clone = child.cloneNode(true);
+          if (clone.nodeType === 1) {
+            for (const bad of clone.querySelectorAll("script, style, iframe, video, canvas, [data-dream-motion-overlay]")) bad.remove();
+            const stripAttrs = (node) => {
+              for (const a of ["id", "name", "popover", "role", "tabindex", "autofocus", "data-testid", "data-radix-menu-content", "data-dream-lg-zone", "data-dream-lg-menu", "data-state"]) {
+                node.removeAttribute(a);
+              }
+            };
+            stripAttrs(clone);
+            for (const d of clone.querySelectorAll("[id], [role], [popover], [data-testid], [data-dream-lg-zone], [data-dream-lg-menu], [data-radix-menu-content]")) stripAttrs(d);
+          }
+          frag.appendChild(clone);
+        }
+        return frag;
+      } catch {
+        return null;
+      }
+    };
+
+    const capturePopupSnapshot = (host, ignoreOpacity = false) => {
+      if (!host?.isConnected) return null;
+      const rect = host.getBoundingClientRect();
+      if (rect.width < 56 || rect.height < 36 || rect.width > window.innerWidth * 0.96 || rect.height > window.innerHeight * 0.96) return null;
+      const cs = getComputedStyle(host);
+      if (cs.display === "none" || cs.visibility === "hidden" || (!ignoreOpacity && parseFloat(cs.opacity || "1") < 0.08)) return null;
+      return {
+        left: rect.left,
+        top: rect.top,
+        w: rect.width,
+        h: rect.height,
+        br: cs.borderRadius || "16px",
+        bg: cs.background && cs.background !== "none" ? cs.background : (resolvedShell() === "dark" ? "rgba(22, 26, 40, 0.74)" : "rgba(255, 255, 255, 0.72)"),
+        border: cs.border || "1px solid rgba(255,255,255,0.28)",
+        shadow: cs.boxShadow && cs.boxShadow !== "none" ? cs.boxShadow : "0 16px 38px rgba(10, 14, 26, 0.24)",
+        backdrop: cs.backdropFilter && cs.backdropFilter !== "none" ? cs.backdropFilter : "blur(14px) saturate(1.35)",
+        color: cs.color || "inherit",
+        font: cs.font || "inherit",
+        padding: cs.padding || "0",
+        display: cs.display === "flex" || cs.display === "grid" ? cs.display : "block",
+        flexDirection: cs.flexDirection || "column",
+        gap: cs.gap || "0",
+        cloneFragment: sanitizeExitClone(host),
+      };
+    };
+
+    const trackOpenPopup = (host) => {
+      if (!host || disposed || reducedMotion || liteMotion) return;
+      exitGhostFired.delete(host);
+      // Register immediately so even <180ms fast-dismissal or Escape during ds-h7-pop-open (opacity:0 frame 1) is always tracked!
+      if (!trackedPopups.has(host)) trackedPopups.set(host, null);
+      const captureNow = (ignoreOp) => {
+        if (disposed || !host.isConnected || exitGhostFired.has(host)) return;
+        const snap = capturePopupSnapshot(host, ignoreOp);
+        if (snap) trackedPopups.set(host, snap);
+      };
+      requestAnimationFrame(() => captureNow(true));
+      setTimeout(() => captureNow(false), 195);
+    };
+
+    const spawnExitBlurGhost = (host, cachedSnap = null) => {
+      if (disposed || reducedMotion || liteMotion || document.hidden) return;
+      if (window.__dsCurrentLiveParams?.fxPopTransition === false) return;
+      if (!host || exitGhostFired.has(host)) return;
+      exitGhostFired.add(host);
+      trackedPopups.delete(host);
+      const snap = cachedSnap || capturePopupSnapshot(host);
+      if (!snap || snap.w < 56 || snap.h < 36) return;
+      while (activeExitGhosts.size >= 2) {
+        const oldest = activeExitGhosts.values().next().value;
+        oldest?.remove();
+        activeExitGhosts.delete(oldest);
+      }
+      const ghost = document.createElement("div");
+      ghost.className = "ds-h7-exit-ghost";
+      ghost.setAttribute("aria-hidden", "true");
+      ghost.setAttribute("data-dream-motion-overlay", "exit-ghost");
+      ghost.style.cssText = `position:fixed;left:${snap.left.toFixed(1)}px;top:${snap.top.toFixed(1)}px;width:${snap.w.toFixed(1)}px;height:${snap.h.toFixed(1)}px;border-radius:${snap.br};background:${snap.bg};border:${snap.border};box-shadow:${snap.shadow};backdrop-filter:${snap.backdrop};-webkit-backdrop-filter:${snap.backdrop};color:${snap.color};font:${snap.font};padding:${snap.padding};display:${snap.display};flex-direction:${snap.flexDirection};gap:${snap.gap};overflow:hidden;pointer-events:none;user-select:none;box-sizing:border-box;z-index:2147482995;margin:0;`;
+      if (snap.cloneFragment) ghost.appendChild(snap.cloneFragment);
+      (document.body || root).appendChild(ghost);
+      activeExitGhosts.add(ghost);
+      const done = () => {
+        if (ghost.parentNode) ghost.remove();
+        activeExitGhosts.delete(ghost);
+      };
+      ghost.addEventListener("animationend", done, { once: true });
+      setTimeout(done, 290);
+    };
+
+    const onExitPopupToggle = (e) => {
+      const host = findExitPopupHost(e.target);
+      if (!host) return;
+      if (e.newState === "open") {
+        trackOpenPopup(host);
+        syncSurfaceMarkers();
+        requestAnimationFrame(() => { if (!disposed) refreshAllOptics(0); });
+      } else if (e.newState === "closed") {
+        const liveSnap = capturePopupSnapshot(host) || trackedPopups.get(host) || null;
+        spawnExitBlurGhost(host, liveSnap);
+      }
+    };
+    const refreshTrackedPopupsBeforeDismiss = () => {
+      if (disposed || reducedMotion || liteMotion) return;
+      for (const node of document.querySelectorAll(EXIT_POPUP_SEL)) {
+        const h = findExitPopupHost(node);
+        if (h && !trackedPopups.has(h) && !exitGhostFired.has(h)) trackedPopups.set(h, null);
+      }
+      if (!trackedPopups.size) return;
+      for (const host of Array.from(trackedPopups.keys())) {
+        if (!host.isConnected) {
+          trackedPopups.delete(host);
+          continue;
+        }
+        const snap = capturePopupSnapshot(host, true);
+        if (snap) trackedPopups.set(host, snap);
+      }
+    };
+    const onExitKeyDown = (e) => { if (e.key === "Escape") refreshTrackedPopupsBeforeDismiss(); };
+    document.addEventListener("beforetoggle", onExitPopupToggle, true);
+    document.addEventListener("pointerdown", refreshTrackedPopupsBeforeDismiss, { capture: true, passive: true });
+    document.addEventListener("keydown", onExitKeyDown, { capture: true, passive: true });
 
     const domObs = new MutationObserver((records) => {
       let layoutChanged = false;
@@ -3837,7 +4436,7 @@
       for (const rec of records) {
         const target = rec.target;
         if (rec.type === "childList" && [...rec.addedNodes, ...rec.removedNodes].every(n =>
-          n === capsule || n === plHost || n === auroraLayer || n === auroraBloom || (n.nodeType === 1 && n.hasAttribute("data-dream-motion-overlay")))) continue;
+          n === capsule || n === plHost || (n.nodeType === 1 && n.hasAttribute("data-dream-motion-overlay")))) continue;
         if (rec.attributeName === "aria-current" || rec.attributeName === "aria-selected" || rec.attributeName === "data-highlighted") {
           if (target.matches(rowSelector) && target.closest(rowScope)) {
             const value = target.getAttribute(rec.attributeName);
@@ -3851,7 +4450,17 @@
           const track = target.closest?.('[role="group"], [role="tablist"], [role="radiogroup"]');
           if (track && activeSegTracks.has(track)) changedTracks.add(track);
           const name = rec.attributeName;
-          if (name === "data-app-shell-active-page" && target.getAttribute("data-app-shell-active-page") === "true" && !target.hasAttribute("inert")) {
+          if (name === "data-state") {
+            const popHost = findExitPopupHost(target);
+            if (popHost) {
+              const st = target.getAttribute("data-state");
+              if (st === "open") {
+                trackOpenPopup(popHost);
+                syncSurfaceMarkers();
+              } else if (st === "closed") spawnExitBlurGhost(popHost, capturePopupSnapshot(popHost) || trackedPopups.get(popHost) || null);
+            }
+          }
+          if (name === "data-app-shell-active-page" && target.getAttribute("data-app-shell-active-page") === "true") {
             viewSwitchedEl = target;
           }
           if (name === "data-app-shell-active-page" || name === "inert" ||
@@ -3873,13 +4482,35 @@
           controlsChanged = true;
           layoutChanged = true;
         }
-        for (const n of [...rec.addedNodes, ...rec.removedNodes]) {
+        for (const n of rec.addedNodes) {
           if (n.nodeType !== 1 || n.matches("#ds-lg-svg-defs, #ds-lg-fx-canvas, #codex-dream-skin-plugin-host, [data-dream-motion-overlay]")) continue;
+          const addedPop = n.matches(EXIT_POPUP_SEL) ? n : n.querySelector(EXIT_POPUP_SEL);
+          if (addedPop) {
+            const popHost = findExitPopupHost(addedPop);
+            if (popHost) trackOpenPopup(popHost);
+            // Tag bottom-left Quota/Avatar popovers synchronously (0ms) before first paint so ZERO blurred flash occurs!
+            if (addedPop.matches?.("[data-radix-menu-content], [popover]") || n.querySelector?.("[data-radix-menu-content]")) {
+              syncSurfaceMarkers();
+            }
+          }
           if (!controlsChanged && (n.matches(BUSY_SIGNAL_SEL) || n.querySelector(BUSY_SIGNAL_SEL))) controlsChanged = true;
           if (!n.matches(OPTICS_STRUCTURAL_SEL) && !n.querySelector(OPTICS_STRUCTURAL_SEL)) continue;
           layoutChanged = true;
-          if (n.isConnected) syncBubbleNodes(n);
-          else if (n.matches(MESSAGE_LENS_SEL) || n.querySelector(MESSAGE_LENS_SEL)) messagesRemoved = true;
+          syncBubbleNodes(n);
+          if (n.matches(MENU_OVERLAY_SEL) || n.querySelector(MENU_OVERLAY_SEL)) menuChanged = true;
+          if (n.matches(COMPOSER_SEL) || n.querySelector(COMPOSER_SEL)) controlsChanged = true;
+        }
+        for (const n of rec.removedNodes) {
+          if (n.nodeType !== 1 || n.matches("#ds-lg-svg-defs, #ds-lg-fx-canvas, #codex-dream-skin-plugin-host, [data-dream-motion-overlay]")) continue;
+          if (trackedPopups.size) {
+            for (const [host, snap] of Array.from(trackedPopups.entries())) {
+              if (host === n || n.contains(host)) spawnExitBlurGhost(host, snap);
+            }
+          }
+          if (!controlsChanged && (n.matches(BUSY_SIGNAL_SEL) || n.querySelector(BUSY_SIGNAL_SEL))) controlsChanged = true;
+          if (!n.matches(OPTICS_STRUCTURAL_SEL) && !n.querySelector(OPTICS_STRUCTURAL_SEL)) continue;
+          layoutChanged = true;
+          if (n.matches(MESSAGE_LENS_SEL) || n.querySelector(MESSAGE_LENS_SEL)) messagesRemoved = true;
           if (n.matches(MENU_OVERLAY_SEL) || n.querySelector(MENU_OVERLAY_SEL)) menuChanged = true;
           if (n.matches(COMPOSER_SEL) || n.querySelector(COMPOSER_SEL)) controlsChanged = true;
         }
@@ -3888,7 +4519,7 @@
         moveCapsule({ target: newMenuRow });
       }
       if (viewSwitchedEl?.isConnected) {
-        triggerIos26ViewBlur(viewSwitchedEl);
+        triggerH7ViewEnter(viewSwitchedEl);
       }
       for (const track of changedTracks) syncSegmentedTrack(track, true);
       if (messagesRemoved) {
@@ -3896,8 +4527,16 @@
         queueBubbleLenses();
       }
       if (layoutChanged || menuChanged) {
-        // Defer heavy lens pass slightly when Chat|Work mode switcher clicks so the spring slide stays 144fps!
-        refreshAllOptics(switcherModeToggleOnly && !menuChanged ? 85 : 0);
+        if (switcherModeToggleOnly && !menuChanged) {
+          // Run zone marker sync synchronously (0ms) so composerChat <-> composerWork swaps on exact React commit frame before Framer Motion FLIP,
+          // then re-sync docked rail clip-paths after Framer Motion FLIP settles (~340ms & ~560ms) so workRail hugs composerWork to 0.00px!
+          syncSurfaceMarkers();
+          refreshAllOptics(55);
+          setTimeout(() => { if (!disposed) syncDockedRailClipPaths(); }, 340);
+          setTimeout(() => { if (!disposed) syncDockedRailClipPaths(); }, 560);
+        } else {
+          refreshAllOptics(0);
+        }
         rescanSegTracks();
       }
       if (controlsChanged) queueBusyState();
@@ -3962,19 +4601,48 @@
     window.__dsLgApplyLiveParams = () => {
       updateMotionMode();
       syncSvgLenses(false);
+      refreshGpuTiles();
+      syncAuroraSize(true);
       if (messageRefractionState !== JSON.stringify(getMessageOptics())) queueBubbleLenses();
     };
 
     const cleanupFn = () => {
       if (disposed) return;
       disposed = true;
+      cancelAnimationFrame(gpuTileRaf);
+      gpuTileQueue.length = 0;
+      for (const el of [...gpuActiveTiles.keys()]) {
+        el.removeAttribute("data-dream-lg-gpu");
+        el.style.removeProperty("--ds-lg-gpu-bg");
+      }
+      gpuActiveTiles.clear();
+      for (const url of gpuAllBlobUrls) {
+        try { URL.revokeObjectURL(url); } catch {}
+      }
+      gpuAllBlobUrls.clear();
+      try {
+        if (gl) {
+          if (gpuArtTex) gl.deleteTexture(gpuArtTex);
+          if (gpuArtBuf) gl.deleteBuffer(gpuArtBuf);
+          if (gpuProgram) gl.deleteProgram(gpuProgram);
+          gl.getExtension("WEBGL_lose_context")?.loseContext();
+        }
+      } catch {}
       reducedMotionQuery?.removeEventListener("change", updateMotionMode);
       document.removeEventListener("visibilitychange", onVisChangeFx);
       document.removeEventListener("scroll", onLightScroll, true);
       document.removeEventListener("click", onViewSwitchClick, true);
+      document.removeEventListener("beforetoggle", onExitPopupToggle, true);
+      document.removeEventListener("pointerdown", refreshTrackedPopupsBeforeDismiss, true);
+      document.removeEventListener("keydown", onExitKeyDown, true);
+      for (const ghost of activeExitGhosts) ghost.remove();
+      activeExitGhosts.clear();
+      trackedPopups.clear();
       clearCapsule();
       document.removeEventListener("pointerover", moveCapsule);
       document.removeEventListener("pointerout", onCapsuleLeave);
+      document.documentElement.removeEventListener("pointerleave", fadeOutCapsule);
+      window.removeEventListener("blur", fadeOutCapsule);
       document.removeEventListener("focusin", moveCapsule);
       document.removeEventListener("scroll", onCapsuleScroll, true);
       document.removeEventListener("pointerdown", clearCapsule);
@@ -4021,7 +4689,6 @@
           "data-dream-lg-zone", "data-dream-lg-dil-card", "data-dream-lg-lib-card",
           "data-dream-lg-lib-create", "data-dream-lg-page-card", "data-dream-lg-switcher", "data-dream-lg-radiogroup",
         ]) node.removeAttribute(a);
-        clearComposerOutline(node);
         node.style.removeProperty("--ds-lg-lens-attach");
         node.style.removeProperty("--ds-rail-dock-clip");
         delete node.dataset.dsDockClip;
@@ -4038,8 +4705,11 @@
       window.removeEventListener("blur", onPointerUpOrCancel);
       window.removeEventListener("pointercancel", onPointerUpOrCancel);
       window.removeEventListener("resize", sizeFxCanvas);
+      clearTimeout(settledTimer);
       clearHoverCard();
       delete window.__dsLgApplyLiveParams;
+      delete window.__dsLgRefreshAurora;
+      delete window.__dsLgSyncBusy;
       delete window.__dsLgQueueOptics;
       delete window.__dsLgBuildSnell;
       delete window.__dsLgSetFilterOptics;
@@ -4049,7 +4719,6 @@
   };
 
   try {
-    teardownHarmonyDomArtifacts();
     if (isLiquidGlassEdition()) {
       if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", initLiquidGlassEdition, { once: true });
@@ -4076,9 +4745,10 @@
     agentCard:     { hi: 0.20, mid: 0.056, lo: 0.125, blurSpan: 2.8, rim: 0.19, darkHi: 0.12, darkMid: 0.20, darkLo: 0.27, darkRim: 0.25 },
     library:       { hi: 0.19, mid: 0.052, lo: 0.120, blurSpan: 2.6, rim: 0.19, darkHi: 0.12, darkMid: 0.19, darkLo: 0.26, darkRim: 0.25 },
     cards:         { hi: 0.19, mid: 0.055, lo: 0.120, blurSpan: 3.2, rim: 0.18, darkHi: 0.11, darkMid: 0.18, darkLo: 0.25, darkRim: 0.24 },
-    slash:         { hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0, rim: 0.20, darkHi: 0.20, darkMid: 0.28, darkLo: 0.34, darkRim: 0.26, darkTint: ["26 32 48", "18 24 38", "14 18 28"] },
-    attach:        { hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0, rim: 0.20, darkHi: 0.20, darkMid: 0.28, darkLo: 0.34, darkRim: 0.26, darkTint: ["26 32 48", "18 24 38", "14 18 28"] },
-    popover:       { hi: 0.38, mid: 0.160, lo: 0.240, blurSpan: 8.5, rim: 0.20, darkHi: 0.24, darkMid: 0.30, darkLo: 0.36, darkRim: 0.26, darkTint: ["26 32 48", "18 24 38", "14 18 28"] },
+    slash:         { hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0, rim: 0.20, darkHi: 0.22, darkMid: 0.28, darkLo: 0.34, darkRim: 0.26, darkTint: ["26 32 48", "18 24 38", "14 18 28"] },
+    attach:        { hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0, rim: 0.20, darkHi: 0.22, darkMid: 0.28, darkLo: 0.34, darkRim: 0.26, darkTint: ["26 32 48", "18 24 38", "14 18 28"] },
+    sidebarPop:    { hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0, rim: 0.20, darkHi: 0.22, darkMid: 0.28, darkLo: 0.34, darkRim: 0.26, darkTint: ["26 32 48", "18 24 38", "14 18 28"] },
+    popover:       { hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0, rim: 0.20, darkHi: 0.22, darkMid: 0.28, darkLo: 0.34, darkRim: 0.26, darkTint: ["26 32 48", "18 24 38", "14 18 28"] },
     settings:      { hi: 0.20, mid: 0.062, lo: 0.130, blurSpan: 4.6, rim: 0.20, darkHi: 0.14, darkMid: 0.21, darkLo: 0.28, darkRim: 0.26 },
     studio:        { hi: 0.42, mid: 0.220, lo: 0.320, blurSpan: 8.0, rim: 0.18, darkHi: 0.56, darkMid: 0.44, darkLo: 0.52, darkRim: 0.26, darkTint: ["22 27 42", "14 18 29", "16 22 36"] },
     composer:      { hi: 0.17, mid: 0.042, lo: 0.105, blurSpan: 2.2, rim: 0.22, darkHi: 0.12, darkMid: 0.17, darkLo: 0.23, darkRim: 0.27 },
@@ -4089,21 +4759,23 @@
     const angle = Math.round(zp.lightAngle ?? 135);
     const sharp = Math.max(0, Math.min(100, zp.sharpness ?? 68)) / 100;
     const specGain = Math.max(0.2, Math.min(1.6, (zp.specular ?? 115) / 100));
-    const dispNorm = Math.max(0, Math.min(1, (zp.dispersion ?? 32) / 60));
-    const peakA = Math.min(1, (isDark ? 0.84 : 0.98) * specGain);
-    const secA = Math.min(0.95, (isDark ? 0.58 : 0.82) * specGain);
-    const midA = Math.max(0.05, (isDark ? 0.14 : 0.20) * (1.25 - sharp * 0.75));
+    const dispNorm = Math.max(0, Math.min(1, ((zp.dispersion ?? 32) - 42) / 58));
+    const peakA = Math.min(1, (isDark ? 0.96 : 0.98) * specGain);
+    const secA = Math.min(0.95, (isDark ? 0.68 : 0.82) * specGain);
+    const midA = Math.max(0.08, (isDark ? 0.16 : 0.20) * (1.25 - sharp * 0.75));
     const s1 = Math.round(28 - sharp * 16);
     const s2 = Math.round(48 - sharp * 10);
     const s3 = Math.round(58 + sharp * 12);
     const s4 = Math.round(78 + sharp * 12);
+    // Clean pure-white optical specular bevel by default (matching Antigravity's crisp white crystal rim without pink/orange wireframes!);
+    // subtle chromatic prism tint engages only when user explicitly raises dispersion > 42%.
     if (dispNorm < 0.06) {
-      return `linear-gradient(${angle}deg, rgb(255 255 255 / ${peakA.toFixed(2)}) 0%, rgb(255 255 255 / ${(peakA * 0.44).toFixed(2)}) ${s1}%, rgb(255 255 255 / ${midA.toFixed(2)}) ${s2}%, rgb(255 255 255 / ${(midA * 0.75).toFixed(2)}) ${s3}%, rgb(255 255 255 / ${(secA * 0.55).toFixed(2)}) ${s4}%, rgb(255 255 255 / ${secA.toFixed(2)}) 100%)`;
+      return `linear-gradient(${angle}deg, rgb(255 255 255 / ${peakA.toFixed(2)}) 0%, rgb(255 255 255 / ${(peakA * 0.42).toFixed(2)}) ${s1}%, rgb(255 255 255 / ${midA.toFixed(2)}) ${s2}%, rgb(255 255 255 / ${(midA * 0.72).toFixed(2)}) ${s3}%, rgb(255 255 255 / ${(secA * 0.56).toFixed(2)}) ${s4}%, rgb(255 255 255 / ${secA.toFixed(2)}) 100%)`;
     }
-    const p1A = Math.min(0.92, peakA * (0.42 + 0.34 * dispNorm));
-    const p2A = Math.min(0.88, secA * (0.48 + 0.36 * dispNorm));
-    const p3A = Math.min(0.94, secA * (0.72 + 0.22 * dispNorm));
-    return `linear-gradient(${angle}deg, rgb(255 255 255 / ${peakA.toFixed(2)}) 0%, rgb(var(--ds-lg-prism-a, 255 255 255) / ${p1A.toFixed(2)}) ${s1}%, rgb(255 255 255 / ${midA.toFixed(2)}) ${s2}%, rgb(var(--ds-lg-prism-c, 255 255 255) / ${(midA * (0.95 + 0.65 * dispNorm)).toFixed(2)}) ${s3}%, rgb(var(--ds-lg-prism-b, 255 255 255) / ${p2A.toFixed(2)}) ${s4}%, rgb(var(--ds-lg-prism-c, 255 255 255) / ${p3A.toFixed(2)}) 100%)`;
+    const p1A = Math.min(0.82, peakA * (0.34 + 0.30 * dispNorm));
+    const p2A = Math.min(0.76, secA * (0.38 + 0.30 * dispNorm));
+    const p3A = Math.min(0.86, secA * (0.64 + 0.20 * dispNorm));
+    return `linear-gradient(${angle}deg, rgb(255 255 255 / ${peakA.toFixed(2)}) 0%, rgb(var(--ds-lg-prism-a, 255 255 255) / ${p1A.toFixed(2)}) ${s1}%, rgb(255 255 255 / ${midA.toFixed(2)}) ${s2}%, rgb(var(--ds-lg-prism-c, 255 255 255) / ${(midA * (0.85 + 0.50 * dispNorm)).toFixed(2)}) ${s3}%, rgb(var(--ds-lg-prism-b, 255 255 255) / ${p2A.toFixed(2)}) ${s4}%, rgb(255 255 255 / ${p3A.toFixed(2)}) 100%)`;
   };
 
   const computeZoneBlurPx = (blurVal, span) => {
@@ -4218,6 +4890,7 @@
     const isDark = curShell === "dark";
     const gStyle = ["crystal", "smoked", "pure"].includes(p.glassStyle) ? p.glassStyle : "crystal";
     root.setAttribute("data-dream-lg-style", gStyle);
+    root.removeAttribute("data-dream-aesthetic");
     const clampA = (v, min = 0.008, max = 0.94) => Math.max(min, Math.min(max, v)).toFixed(3);
     const opacityScale = Math.max(0.18, Math.min(2.8, (12 + p.tint) / 28));
     setStyleProperty(root, "--ds-lg-glaze-hi", clampA(0.11 * opacityScale));
@@ -4226,10 +4899,13 @@
     setStyleProperty(root, "--ds-lg-live-blur", `${computeZoneBlurPx(p.blur, 2.2).toFixed(2)}px`);
     setStyleProperty(root, "--ds-lg-rim-alpha", clampA((isDark ? 0.24 : 0.16) * Math.max(0.20, p.rimLight / 100), 0.03, 0.88));
 
+    const darkPanelRgb = rgbString(THEME.colors?.panel) || "18 22 34";
+    const darkBgRgb = rgbString(THEME.colors?.background) || "12 15 24";
+    const darkPanelAltRgb = rgbString(THEME.colors?.panelAlt) || darkPanelRgb;
     if (isDark) {
-      setStyleProperty(root, "--ds-lg-glass-hi", `rgb(255 255 255 / ${clampA(0.11 * Math.max(0.35, opacityScale))})`);
-      setStyleProperty(root, "--ds-lg-glass-mid", `rgb(14 18 28 / ${clampA(0.17 * opacityScale)})`);
-      setStyleProperty(root, "--ds-lg-glass-lo", `rgb(14 18 28 / ${clampA(0.23 * opacityScale)})`);
+      setStyleProperty(root, "--ds-lg-glass-hi", `rgb(255 255 255 / ${clampA(0.14 * Math.max(0.55, opacityScale))})`);
+      setStyleProperty(root, "--ds-lg-glass-mid", `rgb(${darkPanelRgb} / ${clampA(Math.max(0.32, 0.24 * opacityScale))})`);
+      setStyleProperty(root, "--ds-lg-glass-lo", `rgb(${darkBgRgb} / ${clampA(Math.max(0.42, 0.32 * opacityScale))})`);
     } else {
       root.style.removeProperty("--ds-lg-glass-hi");
       root.style.removeProperty("--ds-lg-glass-mid");
@@ -4258,21 +4934,23 @@
       setStyleProperty(root, `--ds-lg-z-${z}-mid`, lMid);
       setStyleProperty(root, `--ds-lg-z-${z}-lo`, lLo);
 
-      const blurPx = computeZoneBlurPx(zp.blur, cfg.blurSpan);
+      // ALL pop-out / expanding popup windows (`sidebarPop`, `popover`, `slash`, `attach`) unify on the exact
+      // user-approved crystal bevel water-mirror baseline (default blur 30 => 1.20px optical micro-silk + live Snell lens)
+      // across ALL themes & styles, while remaining 100% independently tunable per zone in Studio!
+      const isFloatingPopZone = z === "sidebarPop" || z === "popover" || z === "slash" || z === "attach";
+      const hasZoneBlurOv = p.zones?.[z]?.blur !== undefined || p.zones?.[z]?.blurScale !== undefined;
+      const isComposerOrRail = z === "composerChat" || z === "composerWork" || z === "composerCodex" || z === "workRail" || z === "codexRail";
+      const isDarkCrystalSilk = isDark && gStyle === "crystal" && !hasZoneBlurOv && zp.blur <= 0;
+      let blurPx = computeZoneBlurPx(zp.blur, cfg.blurSpan);
+      if (isDarkCrystalSilk) {
+        if (isComposerOrRail) blurPx = 1.0;
+        else if (z === "bubble" || z === "writing") blurPx = 3.2;
+      }
       setStyleProperty(root, `--ds-lg-z-${z}-blur`, `${blurPx.toFixed(2)}px`);
       if (z === "popover") {
-        const hasPopOv = p.zones?.popover?.blur !== undefined || p.zones?.popover?.blurScale !== undefined;
-        const iosPopBlur = hasPopOv
-          ? (zp.blur <= 0 ? 0 : Math.min(36, 14 + computeZoneBlurPx(zp.blur, 18)))
-          : Math.min(32, 18 + computeZoneBlurPx(p.blur, 8));
-        setStyleProperty(root, "--ds-lg-popover-ios-blur", `${iosPopBlur.toFixed(1)}px`);
+        setStyleProperty(root, "--ds-lg-popover-ios-blur", `${blurPx.toFixed(2)}px`);
       } else if (z === "attach") {
-        const hasMenuOv = p.zones?.attach?.blur !== undefined || p.zones?.attach?.blurScale !== undefined
-          || p.zones?.slash?.blur !== undefined || p.zones?.slash?.blurScale !== undefined;
-        const iosMenuBlur = hasMenuOv
-          ? (zp.blur <= 0 ? 0 : Math.min(32, 12 + computeZoneBlurPx(zp.blur, 16)))
-          : Math.min(28, 16 + computeZoneBlurPx(p.blur, 7));
-        setStyleProperty(root, "--ds-lg-menu-ios-blur", `${iosMenuBlur.toFixed(1)}px`);
+        setStyleProperty(root, "--ds-lg-menu-ios-blur", `${blurPx.toFixed(2)}px`);
       }
 
       const baseRim = isDark ? cfg.darkRim : cfg.rim;
@@ -4285,15 +4963,13 @@
       setStyleProperty(root, `--ds-lg-z-${z}-spec-a`, Math.min(1, Math.max(0, (isDark ? 0.50 : 0.94) * (zp.specular / 100))).toFixed(3));
 
       const angle = Math.round(zp.lightAngle ?? 135);
-      if (gStyle === "smoked") {
-        // Architectural Smoked Sculptural Glass (205312 strong spatial separation + thick rounded-slope chamfer)
+      // ALL pop-out windows (`sidebarPop`, `popover`, `slash`, `attach`) use the unified crystal water-mirror
+      // glaze formula across ALL styles (`crystal`, `smoked`, `pure`) & ALL themes (light, dark, and future ZIPs)!
+      if (isFloatingPopZone) {
         if (isDark) {
-          const sHi = clampA(0.14 + tNorm * 0.22, 0.12, 0.44);
-          const sMid = clampA(0.36 + tNorm * 0.34, 0.32, 0.78);
-          const sLo = clampA(0.46 + tNorm * 0.32, 0.40, 0.84);
-          const dh = `rgb(180 192 214 / ${sHi})`;
-          const dm = `rgb(24 30 44 / ${sMid})`;
-          const dl = `rgb(14 18 30 / ${sLo})`;
+          const dh = `rgb(255 255 255 / ${clampA(0.11 + tNorm * 0.14, 0.08, 0.36)})`;
+          const dm = `rgb(${darkPanelRgb} / ${clampA(0.14 + tNorm * 0.24, 0.10, 0.62)})`;
+          const dl = `rgb(${darkBgRgb} / ${clampA(0.20 + tNorm * 0.26, 0.14, 0.72)})`;
           setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, dh);
           setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, dm);
           setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, dl);
@@ -4302,37 +4978,59 @@
           root.style.removeProperty(`--ds-lg-z-${z}-dark-hi`);
           root.style.removeProperty(`--ds-lg-z-${z}-dark-mid`);
           root.style.removeProperty(`--ds-lg-z-${z}-dark-lo`);
-          const isSidebarOrPop = z === "sidebar" || z === "popover" || z === "settings" || z === "slash" || z === "attach";
-          const baseBoost = isSidebarOrPop ? 0.10 : 0.0;
+          const tintAcc = tNorm < 0.06 ? "0.000" : clampA(Number(lLo) * (0.20 + 0.55 * tNorm), 0.004, 0.24);
+          setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, rgb(255 255 255 / ${lHi}) 0%, rgb(248 251 255 / ${lMid}) 50%, rgb(242 246 254 / ${lLo}) 86%, rgb(var(--ds-lg-accent-rgb, var(--ds-accent-rgb)) / ${tintAcc}) 100%)`);
+        }
+      } else if (gStyle === "smoked") {
+        // Architectural Smoked Sculptural Glass (205312 strong spatial separation + thick rounded-slope chamfer)
+        if (isDark) {
+          const sHi = clampA(0.16 + tNorm * 0.22, 0.14, 0.46);
+          const sMid = clampA(0.46 + tNorm * 0.30, 0.40, 0.84);
+          const sLo = clampA(0.56 + tNorm * 0.28, 0.48, 0.88);
+          const dh = `rgb(206 214 232 / ${sHi})`;
+          const dm = `rgb(${darkPanelRgb} / ${sMid})`;
+          const dl = `rgb(${darkBgRgb} / ${sLo})`;
+          setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, dh);
+          setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, dm);
+          setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, dl);
+          setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, ${dh} 0%, ${dm} 48%, ${dl} 100%)`);
+        } else {
+          root.style.removeProperty(`--ds-lg-z-${z}-dark-hi`);
+          root.style.removeProperty(`--ds-lg-z-${z}-dark-mid`);
+          root.style.removeProperty(`--ds-lg-z-${z}-dark-lo`);
+          const isSidebarOrSettings = z === "sidebar" || z === "settings";
+          const baseBoost = isSidebarOrSettings ? 0.10 : 0.0;
           const sHi = clampA(0.30 + baseBoost + tNorm * 0.26, 0.26, 0.72);
           const sMid = clampA(0.22 + baseBoost + tNorm * 0.28, 0.18, 0.68);
           const sLo = clampA(0.34 + baseBoost + tNorm * 0.26, 0.28, 0.74);
           setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, rgb(188 194 206 / ${sHi}) 0%, rgb(146 154 168 / ${sMid}) 52%, rgb(132 140 156 / ${sLo}) 100%)`);
         }
       } else if (isDark) {
-        const [dhi, dmid, dlo] = cfg.darkTint || ["255 255 255", "14 18 28", "16 22 36"];
-        const bodyMult = gStyle === "crystal" ? 1.18 : 1.0;
-        const dh = `rgb(${dhi} / ${clampA(surfaceAlpha(cfg.darkHi, true) * bodyMult, 0.022)})`;
-        const dm = `rgb(${dmid} / ${clampA(surfaceAlpha(cfg.darkMid, false) * bodyMult, 0.016)})`;
-        const dl = `rgb(${dlo} / ${clampA(surfaceAlpha(cfg.darkLo, false) * bodyMult, 0.026)})`;
+        // Antigravity-Grade Crystal Dark Glass (clean luminous top glaze + airy transparent body; ambient veil handles room depth!)
+        const isDialogLayer = z === "settings" || z === "studio";
+        const isComposerLayer = z === "composerChat" || z === "composerWork" || z === "composerCodex" || z === "workRail" || z === "codexRail";
+        const isPure = gStyle === "pure";
+        const fHi = isPure ? 0.08 : (z === "sidebar" ? 0.11 : (isDialogLayer ? 0.14 : 0.11));
+        const fMid = isPure ? (isDialogLayer ? 0.30 : 0.12) : (isDialogLayer ? 0.44 : (z === "sidebar" ? 0.16 : (isComposerLayer ? 0.16 : 0.20)));
+        const fLo = isPure ? (isDialogLayer ? 0.40 : 0.18) : (isDialogLayer ? 0.54 : (z === "sidebar" ? 0.22 : (isComposerLayer ? 0.22 : 0.27)));
+        const bodyMult = isPure ? 0.86 : 1.00;
+        const dhA = clampA(Math.max(fHi, surfaceAlpha(cfg.darkHi, true) * bodyMult), 0.05, 0.44);
+        const dmA = clampA(Math.max(fMid, surfaceAlpha(cfg.darkMid, false) * bodyMult + tNorm * 0.28), 0.08, 0.84);
+        const dlA = clampA(Math.max(fLo, surfaceAlpha(cfg.darkLo, false) * bodyMult + tNorm * 0.30), 0.12, 0.88);
+        const dh = `rgb(255 255 255 / ${dhA})`;
+        const dm = `rgb(${darkPanelRgb} / ${dmA})`;
+        const dl = `rgb(${darkBgRgb} / ${dlA})`;
         setStyleProperty(root, `--ds-lg-z-${z}-dark-hi`, dh);
         setStyleProperty(root, `--ds-lg-z-${z}-dark-mid`, dm);
         setStyleProperty(root, `--ds-lg-z-${z}-dark-lo`, dl);
-        setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, ${dh} 0%, ${dm} 54%, ${dl} 100%)`);
+        setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, ${dh} 0%, ${dm} 48%, ${dl} 100%)`);
       } else {
         root.style.removeProperty(`--ds-lg-z-${z}-dark-hi`);
         root.style.removeProperty(`--ds-lg-z-${z}-dark-mid`);
         root.style.removeProperty(`--ds-lg-z-${z}-dark-lo`);
         const tintAcc = tNorm < 0.06 ? "0.000" : clampA(Number(lLo) * (0.20 + 0.55 * tNorm), 0.004, 0.24);
-        if (gStyle === "crystal" && z === "sidebar") {
-          // Crystal flagship sidebar: clean translucent separation without obscuring wallpaper artwork
-          const sbHi = clampA(Number(lHi) + 0.07, 0.08, 0.85);
-          const sbMid = clampA(Number(lMid) + 0.05, 0.05, 0.80);
-          const sbLo = clampA(Number(lLo) + 0.07, 0.08, 0.85);
-          setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, rgb(252 253 255 / ${sbHi}) 0%, rgb(236 240 248 / ${sbMid}) 52%, rgb(228 234 246 / ${sbLo}) 100%)`);
-        } else {
-          setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, rgb(255 255 255 / ${lHi}) 0%, rgb(248 251 255 / ${lMid}) 50%, rgb(242 246 254 / ${lLo}) 86%, rgb(var(--ds-lg-accent-rgb, var(--ds-accent-rgb)) / ${tintAcc}) 100%)`);
-        }
+        // Baseline water-mirror crystal transparency across ALL light glass surfaces (sidebar, composers, rails, sidebarPop, cards)
+        setStyleProperty(root, `--ds-lg-z-${z}-bg`, `linear-gradient(${angle}deg, rgb(255 255 255 / ${lHi}) 0%, rgb(248 251 255 / ${lMid}) 50%, rgb(242 246 254 / ${lLo}) 86%, rgb(var(--ds-lg-accent-rgb, var(--ds-accent-rgb)) / ${tintAcc}) 100%)`);
       }
     }
 
@@ -4484,7 +5182,8 @@
       cards:         ["界面卡片", "首页建议、项目按钮、配额提示及定时任务/插件/探索页卡片。"],
       slash:         ["斜杠 / 菜单", "在输入框输入 / 时弹出的命令与技能浮层。"],
       attach:        ["加号 + 菜单", "点击输入框 + 号打开的附件与上下文菜单。"],
-      popover:       ["弹出与模型菜单", "模型选择器、思考强度、账号与右键菜单及侧栏会话预览。"],
+      sidebarPop:    ["左下角弹窗", "侧栏左下角点击「额度 / 用量」与「头像 / 个人资料」弹出的基线晶透液态玻璃浮层。"],
+      popover:       ["弹出与模型菜单", "模型选择器、思考强度、右键菜单及侧栏会话预览。"],
       settings:      ["原生设置", "设置窗口及所有子菜单分组卡片（零白雾、鸿蒙7智慧点光与纯圆开关）。"],
       studio:        ["悬浮面板", "当前液态玻璃调校面板以及收起后的悬浮圆钮与胶囊。"],
     };
@@ -4492,7 +5191,7 @@
       { title: "输入交互", zones: ["composerChat", "composerWork", "workRail", "composerCodex", "codexRail"] },
       { title: "导航切换", zones: ["header", "switcher", "sidebar"] },
       { title: "对话与内容", zones: ["bubble", "writing", "agentCard", "library", "cards"] },
-      { title: "浮层与系统", zones: ["slash", "attach", "popover", "settings", "studio"] },
+      { title: "浮层与系统", zones: ["slash", "attach", "sidebarPop", "popover", "settings", "studio"] },
     ];
     const VALID_ZONES = ["global", ...PRIMARY_ZONES];
     const mapSelectedZone = (z) => {
@@ -4948,19 +5647,19 @@
           --ds-studio-lens-pill: url(#ds-studio-lens-pill);
           --ds-studio-lens-drawer: url(#ds-studio-lens-drawer);
           --acc: ${accent};
-          --fg: ${isDark ? "#eef3fb" : "#151d2e"};
-          --muted: ${isDark ? "#9daabc" : "#56637b"};
-          --rim: ${isDark ? "rgba(255, 255, 255, 0.24)" : "rgba(18, 28, 48, 0.16)"};
-          --spec: ${isDark ? "rgba(255, 255, 255, 0.42)" : "rgba(255, 255, 255, 0.96)"};
+          --fg: ${isDark ? "#f4f7fd" : "#151d2e"};
+          --muted: ${isDark ? "#b8c4da" : "#56637b"};
+          --rim: ${isDark ? "rgba(255, 255, 255, 0.28)" : "rgba(18, 28, 48, 0.16)"};
+          --spec: ${isDark ? "rgba(255, 255, 255, 0.46)" : "rgba(255, 255, 255, 0.96)"};
           --studio-ink-rgb: ${isDark ? "255 255 255" : "18 28 48"};
           --glass-drawer: ${isDark
-            ? "linear-gradient(156deg, var(--ds-lg-z-studio-dark-hi, rgb(22 27 42 / .72)), var(--ds-lg-z-studio-dark-mid, rgb(14 18 29 / .58)) 58%, var(--ds-lg-z-studio-dark-lo, rgb(16 22 36 / .66)))"
+            ? `linear-gradient(156deg, rgb(${rgbString(THEME.colors?.panelAlt) || "30 28 48"} / .86), rgb(${rgbString(THEME.colors?.panel) || "18 20 34"} / .78) 54%, rgb(${rgbString(THEME.colors?.background) || "12 14 26"} / .84))`
             : "linear-gradient(156deg, rgb(255 255 255 / var(--ds-lg-z-studio-hi, .64)), rgb(250 252 255 / var(--ds-lg-z-studio-mid, .42)) 56%, rgb(246 249 255 / var(--ds-lg-z-studio-lo, .52)))"};
           --glass-fab: ${isDark
-            ? "linear-gradient(150deg, rgb(255 255 255 / calc(var(--ds-lg-z-studio-hi, .64) * .28)), rgb(18 24 38 / calc(var(--ds-lg-z-studio-mid, .42) * .81)) 60%, rgb(255 255 255 / calc(var(--ds-lg-z-studio-lo, .52) * .19)))"
+            ? `linear-gradient(150deg, rgb(255 255 255 / .22), rgb(${rgbString(THEME.colors?.panel) || "20 22 36"} / .76) 58%, rgb(${rgbString(THEME.colors?.background) || "12 14 26"} / .82))`
             : "linear-gradient(150deg, rgb(255 255 255 / calc(var(--ds-lg-z-studio-hi, .64) * .44)), rgb(255 255 255 / calc(var(--ds-lg-z-studio-mid, .42) * .14)) 56%, rgb(255 255 255 / calc(var(--ds-lg-z-studio-lo, .52) * .35)))"};
-          --card: ${isDark ? "rgba(255, 255, 255, 0.07)" : "rgba(255, 255, 255, 0.52)"};
-          --card-hi: ${isDark ? "rgba(255, 255, 255, 0.12)" : "rgba(255, 255, 255, 0.80)"};
+          --card: ${isDark ? "rgba(255, 255, 255, 0.11)" : "rgba(255, 255, 255, 0.52)"};
+          --card-hi: ${isDark ? "rgba(255, 255, 255, 0.18)" : "rgba(255, 255, 255, 0.80)"};
           position: fixed;
           inset: 0;
           pointer-events: none;
@@ -5197,10 +5896,21 @@
         .preview-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
         .preview-title { font-size: 11.5px; font-weight: 640; color: var(--fg); }
         .preview-stage {
-          position: relative; min-height: 112px; padding: 12px; border-radius: 13px; overflow: hidden;
+          position: relative; min-height: 132px; padding: 28px 12px 11px; border-radius: 13px; overflow: hidden;
           display: flex; align-items: center; justify-content: center;
           background: var(--dream-skin-art) center / cover no-repeat, linear-gradient(135deg, #d7e4f8, #f2dfd7);
           border: 1px solid var(--rim);
+        }
+        .pv-loc {
+          position: absolute; top: 6px; left: 7px; z-index: 5;
+          display: inline-flex; align-items: center; gap: 4px;
+          max-width: calc(100% - 14px); padding: 2px 7.5px; border-radius: 999px;
+          font-size: 9.5px; font-weight: 640; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+          color: ${isDark ? "rgba(244,248,255,0.95)" : "rgba(18,28,48,0.88)"};
+          background: ${isDark ? "rgba(12,16,28,0.68)" : "rgba(255,255,255,0.80)"};
+          border: 1px solid ${isDark ? "rgba(255,255,255,0.18)" : "rgba(18,28,48,0.12)"};
+          box-shadow: 0 2px 8px rgba(12,18,34,0.12);
+          pointer-events: none;
         }
         .preview-stage.show-grid::before {
           content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0;
@@ -5228,37 +5938,63 @@
           -webkit-mask-composite: xor; mask-composite: exclude;
           opacity: var(--pv-rim-op, .88);
         }
-        .pv-dim { opacity: 0.48; filter: saturate(0.8); }
-        .pv-stack { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; position: relative; z-index: 1; }
+        .pv-focus {
+          outline: 1.5px solid color-mix(in srgb, var(--acc) 70%, transparent);
+          outline-offset: 2px;
+        }
+        .pv-ctx {
+          position: relative; z-index: 1;
+          background: ${isDark ? "rgba(14,18,30,0.34)" : "rgba(255,255,255,0.28)"};
+          border: 1px dashed ${isDark ? "rgba(255,255,255,0.24)" : "rgba(18,28,48,0.24)"};
+          color: var(--muted);
+          opacity: 0.72;
+        }
+        .pv-dim { opacity: 0.45; filter: saturate(0.75); }
+        .pv-stack { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 5px; position: relative; z-index: 1; }
         .pv-stack-docked { gap: 0; }
-        .pv-composer { width: 92%; border-radius: 18px; padding: 9px 12px; display: flex; flex-direction: column; gap: 7px; z-index: 2; }
-        .pv-comp-top { font-size: 11.5px; color: var(--muted); }
+        .pv-composer { width: 92%; border-radius: 18px; padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; z-index: 2; }
+        .pv-composer-pill { width: 94%; border-radius: 999px; padding: 7px 10px; display: flex; align-items: center; justify-content: space-between; font-size: 11px; z-index: 2; }
+        .pv-comp-top { font-size: 11px; color: var(--muted); }
         .pv-comp-bot { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; }
-        .pv-pill-mini { padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,${isDark ? "0.12" : "0.42"}); font-size: 10px; }
+        .pv-pill-mini { padding: 2px 7px; border-radius: 999px; background: rgba(255,255,255,${isDark ? "0.14" : "0.52"}); font-size: 9.5px; font-weight: 600; }
+        .pv-pill-acc { padding: 1.5px 6px; border-radius: 999px; background: var(--acc); color: #fff; font-size: 9px; font-weight: 650; }
         .pv-send { width: 20px; height: 20px; border-radius: 50%; background: var(--acc); color: #fff; display: grid; place-items: center; font-size: 10px; font-weight: 700; }
-        .pv-rail { width: 84%; border-radius: 13px; padding: 5px 10px; display: flex; align-items: center; gap: 10px; font-size: 10.5px; font-weight: 560; z-index: 1; }
+        .pv-rail { width: 84%; border-radius: 13px; padding: 5px 10px; display: flex; align-items: center; gap: 10px; font-size: 10px; font-weight: 560; z-index: 1; }
         .pv-rail-work { border-radius: 0 0 14px 14px; border-top: 0; }
         .pv-rail-codex { border-radius: 14px 14px 0 0; border-bottom: 0; }
         .pv-switcher { position: relative; display: inline-flex; align-items: center; padding: 3px; border-radius: 999px; gap: 2px; }
         .pv-sw-thumb { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: rgba(255,255,255,${isDark ? "0.24" : "0.72"}); border: 1px solid rgba(255,255,255,0.88); box-shadow: 0 3px 10px rgba(16,24,44,0.14); transition: transform 240ms var(--ds-lg-spring-switcher, cubic-bezier(.22,1.22,.36,1)); pointer-events: none; }
         .pv-sw-btn { position: relative; z-index: 1; padding: 4px 16px; border-radius: 999px; font-size: 11.5px; font-weight: 600; color: var(--fg); }
-        .pv-menu { width: 78%; border-radius: 15px; padding: 5px; display: flex; flex-direction: column; gap: 2px; }
-        .pv-menu-item { padding: 5px 9px; border-radius: 9px; font-size: 11px; display: flex; justify-content: space-between; align-items: center; transition: background 120ms ease, transform 140ms ease; }
-        .pv-menu-item:hover, .pv-menu-item.hi { background: rgba(255,255,255,${isDark ? "0.14" : "0.48"}); transform: translateX(2px); }
-        .pv-settings { width: 92%; border-radius: 16px; padding: 8px 11px; display: flex; flex-direction: column; gap: 7px; }
-        .pv-set-row { display: flex; align-items: center; justify-content: space-between; font-size: 11px; }
+        .pv-menu { width: 80%; border-radius: 14px; padding: 5px; display: flex; flex-direction: column; gap: 2px; }
+        .pv-menu-item { padding: 4px 8px; border-radius: 8px; font-size: 10.5px; display: flex; justify-content: space-between; align-items: center; transition: background 120ms ease, transform 140ms ease; }
+        .pv-menu-item:hover, .pv-menu-item.hi { background: rgba(255,255,255,${isDark ? "0.14" : "0.52"}); transform: translateX(2px); }
+        .pv-anchor-bar { width: 80%; border-radius: 10px; padding: 4px 9px; font-size: 10px; display: flex; align-items: center; justify-content: space-between; }
+        .pv-settings { width: 92%; border-radius: 15px; padding: 8px 11px; display: flex; flex-direction: column; gap: 6px; }
+        .pv-set-row { display: flex; align-items: center; justify-content: space-between; font-size: 10.5px; }
         .pv-toggle { width: 32px; height: 18px; border-radius: 999px; padding: 2px; display: inline-flex; align-items: center; border: 1px solid rgba(255,255,255,0.65); background: rgba(128,140,164,0.28); transition: background 180ms ease; }
         .pv-toggle[data-on="true"] { background: var(--acc); }
         .pv-toggle-knob { width: 13px; height: 13px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.26); transition: transform 220ms var(--ds-lg-spring-responsive, cubic-bezier(.22,1.24,.36,1)); }
         .pv-toggle[data-on="true"] .pv-toggle-knob { transform: translateX(13px); }
-        .pv-agent { width: 92%; border-radius: 16px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+        .pv-agent { width: 92%; border-radius: 15px; padding: 7px 10px; display: flex; flex-direction: column; gap: 5px; }
         .pv-agent-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-        .pv-subcard { border-radius: 10px; padding: 6px 8px; font-size: 10px; background: rgba(255,255,255,${isDark ? "0.08" : "0.26"}); border: 1px solid rgba(255,255,255,${isDark ? "0.18" : "0.55"}); }
-        .pv-lib-card { width: 56%; border-radius: 16px; padding: 8px 10px 0; display: flex; flex-direction: column; align-items: center; gap: 5px; overflow: hidden; }
-        .pv-lib-sheet { width: 82%; height: 54px; border-radius: 9px 9px 0 0; padding: 6px 7px; font-size: 9.5px; line-height: 1.35; background: rgba(255,255,255,${isDark ? "0.14" : "0.62"}); border: 1px solid rgba(255,255,255,0.72); border-bottom: 0; }
-        .pv-sidebar { width: 54%; border-radius: 16px; padding: 7px; display: flex; flex-direction: column; gap: 3px; font-size: 10.5px; }
-        .pv-bubble { max-width: 78%; border-radius: 16px; padding: 8px 12px; font-size: 11px; border-left: 2.5px solid var(--acc) !important; align-self: flex-end; }
-        .pv-header { width: 96%; border-radius: 12px; padding: 7px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 600; }
+        .pv-subcard { border-radius: 10px; padding: 5px 8px; font-size: 10px; background: rgba(255,255,255,${isDark ? "0.08" : "0.30"}); border: 1px solid rgba(255,255,255,${isDark ? "0.18" : "0.55"}); }
+        .pv-lib-card { width: 58%; border-radius: 15px; padding: 7px 9px 6px; display: flex; flex-direction: column; align-items: center; gap: 5px; overflow: hidden; }
+        .pv-lib-sheet { width: 86%; height: 46px; border-radius: 8px; padding: 5px 7px; font-size: 9.5px; line-height: 1.35; background: rgba(255,255,255,${isDark ? "0.14" : "0.68"}); border: 1px solid rgba(255,255,255,0.76); }
+        .pv-shell-split { width: 96%; display: grid; grid-template-columns: 46% 1fr; gap: 8px; align-items: stretch; }
+        .pv-sidebar { border-radius: 14px; padding: 6px; display: flex; flex-direction: column; gap: 2.5px; font-size: 10px; }
+        .pv-sbpop-wrap { width: 96%; display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: end; }
+        .pv-dock-mini { border-radius: 12px; padding: 6px; display: flex; flex-direction: column; justify-content: space-between; min-height: 86px; font-size: 9.5px; }
+        .pv-dock-ico { display: flex; align-items: center; gap: 4px; padding: 3px 5px; border-radius: 7px; font-weight: 600; }
+        .pv-dock-ico.on { background: color-mix(in srgb, var(--acc) 22%, transparent); color: var(--fg); border: 1px solid color-mix(in srgb, var(--acc) 50%, transparent); }
+        .pv-sbpop { border-radius: 15px; padding: 7px 9px; display: flex; flex-direction: column; gap: 4.5px; font-size: 10px; }
+        .pv-sbpop-bar { width: 100%; height: 4px; border-radius: 999px; background: rgba(128,140,164,0.28); overflow: hidden; }
+        .pv-sbpop-fill { width: 86%; height: 100%; border-radius: 999px; background: var(--acc); }
+        .pv-chat-stream { width: 94%; display: flex; flex-direction: column; gap: 5px; }
+        .pv-bubble { max-width: 78%; border-radius: 14px; padding: 7px 11px; font-size: 10.5px; border-left: 2.5px solid var(--acc) !important; align-self: flex-end; }
+        .pv-ai-stub { max-width: 72%; border-radius: 11px; padding: 5px 9px; font-size: 9.5px; align-self: flex-start; }
+        .pv-header { width: 96%; border-radius: 12px; padding: 6px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 10.5px; font-weight: 600; }
+        .pv-corner-stage { width: 96%; min-height: 82px; border-radius: 12px; padding: 8px; display: flex; align-items: flex-end; justify-content: flex-end; gap: 8px; }
+        .pv-orb-mini { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 700; }
 
         .subtabs {
           display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; margin-bottom: 9px;
@@ -5378,14 +6114,24 @@
       const zp = resolveZoneEffective(params, zName);
       const pvEntry = studioFilterMap.get("ds-studio-lens-preview");
       const pvDims = zName === "switcher" ? { w: 180, h: 36, r: 18, b: 13, s: 13 }
+        : zName === "composerChat" ? { w: 360, h: 48, r: 24, b: 14, s: 16 }
         : zName === "workRail" || zName === "codexRail" ? { w: 340, h: 42, r: 14, b: 13, s: 12 }
+        : zName === "header" ? { w: 370, h: 38, r: 12, b: 12, s: 12 }
         : zName === "sidebar" ? { w: 190, h: 112, r: 16, b: 16, s: 16 }
+        : zName === "sidebarPop" ? { w: 230, h: 98, r: 16, b: 14, s: 16 }
+        : zName === "popover" || zName === "slash" || zName === "attach" ? { w: 260, h: 92, r: 15, b: 13, s: 14 }
         : zName === "library" ? { w: 200, h: 108, r: 16, b: 16, s: 17 }
+        : zName === "studio" ? { w: 220, h: 38, r: 19, b: 12, s: 13 }
         : { w: 360, h: 92, r: 18, b: 16, s: 18 };
       applyStudioFilterEntry(pvEntry, pvDims.w, pvDims.h, pvDims.r, pvDims.b, pvDims.s, zp);
       stage.style.setProperty("--pv-lens", zp.refract > 0 ? "url(#ds-studio-lens-preview)" : "blur(0px)");
       stage.style.setProperty("--pv-bg", `var(--ds-lg-z-${effZone}-bg)`);
-      stage.style.setProperty("--pv-blur", `var(--ds-lg-z-${effZone}-blur)`);
+      const pvBlurVar = zName === "popover"
+        ? `var(--ds-lg-popover-ios-blur, var(--ds-lg-z-popover-blur))`
+        : (zName === "slash" || zName === "attach")
+          ? `var(--ds-lg-menu-ios-blur, var(--ds-lg-z-${effZone}-blur))`
+          : `var(--ds-lg-z-${effZone}-blur)`;
+      stage.style.setProperty("--pv-blur", pvBlurVar);
       stage.style.setProperty("--pv-rim-a", `var(--ds-lg-z-${effZone}-rim-a)`);
       stage.style.setProperty("--pv-rim-grad", `var(--ds-lg-z-${effZone}-rim-grad)`);
       stage.style.setProperty("--pv-rim-w", `var(--ds-lg-z-${effZone}-rim-w)`);
@@ -5568,68 +6314,86 @@
 
     let lastPreviewKey = "";
     const renderPreviewMarkup = (zone) => {
+      const loc = (text) => `<span class="pv-loc">📍 ${text}</span>`;
       if (zone === "composerChat") {
-        return `<div class="pv-stack"><div class="pv-glass pv-composer"><div class="pv-comp-top">询问 ChatGPT…</div><div class="pv-comp-bot"><span class="pv-pill-mini">+</span><span style="display:flex;align-items:center;gap:6px;"><span class="pv-pill-mini">GPT-6.2 Sol</span><span class="pv-send">↑</span></span></div></div></div>`;
+        return `${loc("聊天模式 · 底部独立主输入框")}<div class="pv-stack"><div class="pv-glass pv-focus pv-composer-pill"><span style="display:flex;align-items:center;gap:7px;"><span class="pv-pill-mini">+</span><span style="opacity:.78;">询问 ChatGPT…</span></span><span style="display:flex;align-items:center;gap:5px;"><span class="pv-pill-mini">GPT-6.2 Sol</span><span class="pv-send">↑</span></span></div></div>`;
       }
       if (zone === "composerWork" || zone === "workRail") {
         const hiWork = zone === "composerWork";
-        return `<div class="pv-stack pv-stack-docked">
-          <div class="pv-glass pv-composer ${hiWork ? "" : "pv-dim"}"><div class="pv-comp-top">使用 ChatGPT Work…</div><div class="pv-comp-bot"><span class="pv-pill-mini">+</span><span style="display:flex;align-items:center;gap:6px;"><span class="pv-pill-mini">轻度</span><span class="pv-send">↑</span></span></div></div>
-          <div class="pv-glass pv-rail pv-rail-work ${hiWork ? "pv-dim" : ""}"><span>📁 选择项目</span><span>📄 文件</span><span>🧩 插件</span></div>
+        return `${loc(hiWork ? "工作模式 · 上方主输入框（不含底栏）" : "工作模式 · 输入框下方紧贴工具栏")}<div class="pv-stack pv-stack-docked">
+          <div class="${hiWork ? "pv-glass pv-focus" : "pv-ctx"} pv-composer"><div class="pv-comp-top">使用 ChatGPT Work…</div><div class="pv-comp-bot"><span class="pv-pill-mini">+</span><span style="display:flex;align-items:center;gap:6px;"><span class="pv-pill-mini">轻度</span><span class="pv-send">↑</span></span></div></div>
+          <div class="${hiWork ? "pv-ctx" : "pv-glass pv-focus"} pv-rail pv-rail-work"><span>📁 选择项目</span><span>📄 文件</span><span>🧩 插件</span>${hiWork ? "" : '<span class="pv-pill-acc" style="margin-left:auto;">当前区</span>'}</div>
         </div>`;
       }
       if (zone === "composerCodex" || zone === "codexRail") {
         const hiRail = zone === "codexRail";
-        return `<div class="pv-stack pv-stack-docked">
-          <div class="pv-glass pv-rail pv-rail-codex ${hiRail ? "" : "pv-dim"}"><span>💻 此计算机</span><span>📁 选择项目</span></div>
-          <div class="pv-glass pv-composer ${hiRail ? "pv-dim" : ""}"><div class="pv-comp-top">随心输入…</div><div class="pv-comp-bot"><span class="pv-pill-mini">+ 帮我批准</span><span style="display:flex;align-items:center;gap:6px;"><span class="pv-pill-mini">GPT-6.2</span><span class="pv-send">↑</span></span></div></div>
+        return `${loc(hiRail ? "Codex 模式 · 输入框上方紧贴环境栏" : "Codex 模式 · 下方主输入框（不含顶栏）")}<div class="pv-stack pv-stack-docked">
+          <div class="${hiRail ? "pv-glass pv-focus" : "pv-ctx"} pv-rail pv-rail-codex"><span>💻 此计算机</span><span>📁 选择项目</span>${hiRail ? '<span class="pv-pill-acc" style="margin-left:auto;">当前区</span>' : ""}</div>
+          <div class="${hiRail ? "pv-ctx" : "pv-glass pv-focus"} pv-composer"><div class="pv-comp-top">随心输入…</div><div class="pv-comp-bot"><span class="pv-pill-mini">+ 帮我批准</span><span style="display:flex;align-items:center;gap:6px;"><span class="pv-pill-mini">GPT-6.2</span><span class="pv-send">↑</span></span></div></div>
         </div>`;
       }
       if (zone === "switcher") {
-        return `<div class="pv-stack"><div class="pv-glass pv-switcher" id="ds-pv-switcher"><span class="pv-sw-thumb" style="transform:translateX(${runtime.previewSwitchIdx * 100}%)"></span><button type="button" class="pv-sw-btn" data-pv-sw="0">聊天</button><button type="button" class="pv-sw-btn" data-pv-sw="1">工作</button></div><span style="font-size:10px;opacity:.75;">点击切换体验流体弹簧</span></div>`;
+        return `${loc("窗口顶部中央 · 聊天 / 工作与分段胶囊")}<div class="pv-stack"><div class="pv-glass pv-focus pv-switcher" id="ds-pv-switcher"><span class="pv-sw-thumb" style="transform:translateX(${runtime.previewSwitchIdx * 100}%)"></span><button type="button" class="pv-sw-btn" data-pv-sw="0">聊天</button><button type="button" class="pv-sw-btn" data-pv-sw="1">工作</button></div><span style="font-size:10px;opacity:.78;">点击「聊天 / 工作」实时体验流体弹簧</span></div>`;
       }
       if (zone === "header") {
-        return `<div class="pv-stack"><div class="pv-glass pv-header"><span>ChatGPT · 顶部栏</span><span style="display:flex;gap:5px;"><span class="pv-pill-mini">共享</span><span class="pv-pill-mini">⋯</span></span></div></div>`;
+        return `${loc("窗口最顶部 · 标题与会话工具条")}<div class="pv-stack" style="gap:6px;"><div class="pv-glass pv-focus pv-header"><span>☰ ChatGPT ▾</span><span style="display:flex;gap:5px;"><span class="pv-pill-mini">共享</span><span class="pv-pill-mini">⋯</span></span></div><div class="pv-ctx" style="width:96%;height:34px;border-radius:10px;display:grid;place-items:center;font-size:10px;">下方主对话内容区</div></div>`;
       }
       if (zone === "sidebar") {
-        return `<div class="pv-stack"><div class="pv-glass pv-sidebar"><div style="font-weight:700;padding:2px 6px;">ChatGPT</div><div class="pv-menu-item hi"><span>GPT助手</span></div><div class="pv-menu-item"><span>比较Gemini模型</span></div><div class="pv-menu-item"><span>资料空间</span></div></div></div>`;
+        return `${loc("窗口最左侧 · 整块悬浮导航与会话侧栏")}<div class="pv-shell-split"><div class="pv-glass pv-focus pv-sidebar"><div style="font-weight:700;padding:1px 6px;">ChatGPT ▾</div><div class="pv-menu-item hi"><span>规划 Liquid Glass</span></div><div class="pv-menu-item"><span>资料空间</span></div><div style="margin-top:auto;padding:2px 6px 0;font-size:9.5px;opacity:.78;display:flex;justify-content:space-between;"><span>◎ 额度</span><span>👤 头像</span></div></div><div class="pv-ctx" style="border-radius:12px;padding:8px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:5px;font-size:10px;"><span>右侧主对话区</span><span style="font-size:9px;opacity:.72;">仅左侧栏受此区控制</span></div></div>`;
       }
       if (zone === "bubble") {
-        return `<div class="pv-stack"><div class="pv-glass pv-bubble">帮我把这套液态玻璃光感再提升一个档次</div></div>`;
+        return `${loc("对话流右侧 · 你发出的用户消息气泡")}<div class="pv-chat-stream"><div class="pv-glass pv-focus pv-bubble">帮我把这套液态玻璃光感再提升一档</div><div class="pv-ctx pv-ai-stub">AI 回复正文区（不受此气泡参数影响）</div></div>`;
       }
       if (zone === "writing") {
-        return `<div class="pv-stack"><div class="pv-glass pv-agent"><div style="display:flex;justify-content:space-between;font-size:10.5px;font-weight:650;"><span>snell-lens.glsl</span><span class="pv-pill-mini">复制</span></div><div class="pv-subcard" style="font-family:monospace;">vec2 refractVec = snell(n, 1.48);</div></div></div>`;
+        return `${loc("AI 回复区内 · 代码块与文档输出卡")}<div class="pv-stack"><div class="pv-glass pv-focus pv-agent"><div style="display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:650;"><span>&lt;/&gt; snell-lens.glsl</span><span class="pv-pill-mini">复制</span></div><div class="pv-subcard" style="font-family:monospace;">vec2 r = refract(v, n, 1.48);</div></div></div>`;
       }
       if (zone === "agentCard") {
-        return `<div class="pv-stack"><div class="pv-glass pv-agent"><div style="font-size:10.5px;font-weight:650;">Agent 互动卡片 · 嵌套双层玻璃</div><div class="pv-agent-grid"><div class="pv-subcard"><b>创意设计师</b><br/>视觉探索与原型</div><div class="pv-subcard"><b>技术工程师</b><br/>底层光学与动效</div></div></div></div>`;
+        return `${loc("AI 回复区内 · Agent 测验与双层嵌套卡")}<div class="pv-stack"><div class="pv-glass pv-focus pv-agent"><div style="font-size:10.5px;font-weight:650;">方案互动卡片 · 嵌套双层玻璃</div><div class="pv-agent-grid"><div class="pv-subcard"><b>A. 晶透厚琉璃</b><br/>高光清晰折光</div><div class="pv-subcard"><b>B. 烟灰雕塑</b><br/>强分层立体感</div></div></div></div>`;
       }
       if (zone === "library") {
-        return `<div class="pv-stack"><div class="pv-glass pv-lib-card"><div class="pv-lib-sheet"><b>个人动态档案</b><br/>液态玻璃预览页…</div></div></div>`;
+        return `${loc("资料空间页 · 文件网格预览卡片")}<div class="pv-stack"><div class="pv-glass pv-focus pv-lib-card"><div class="pv-lib-sheet"><b>📄 个人动态档案.md</b><br/>液态玻璃设计规范预览…</div><div style="width:100%;display:flex;justify-content:space-between;font-size:9.5px;opacity:.82;padding:0 4px;"><span>资料空间</span><span>刚刚更新</span></div></div></div>`;
       }
       if (zone === "cards") {
-        return `<div class="pv-stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;width:92%;"><div class="pv-glass" style="border-radius:14px;padding:8px 10px;font-size:10.5px;"><b>建议任务</b><br/><span style="opacity:.75;">规划视觉系统</span></div><div class="pv-glass" style="border-radius:14px;padding:8px 10px;font-size:10.5px;"><b>项目入口</b><br/><span style="opacity:.75;">JBY Liquid Glass</span></div></div></div>`;
+        return `${loc("首页 / 项目 / 插件页 · 通用功能卡片")}<div class="pv-stack"><div style="display:grid;grid-template-columns:1fr 1fr;gap:7px;width:94%;"><div class="pv-glass pv-focus" style="border-radius:14px;padding:7px 9px;font-size:10px;"><b>✦ 建议任务</b><br/><span style="opacity:.78;">规划视觉系统</span></div><div class="pv-glass pv-focus" style="border-radius:14px;padding:7px 9px;font-size:10px;"><b>📂 项目入口</b><br/><span style="opacity:.78;">JBY Liquid Glass</span></div></div></div>`;
       }
       if (zone === "slash") {
-        return `<div class="pv-stack"><div class="pv-glass pv-menu"><div class="pv-menu-item hi"><span>/plan</span><span style="opacity:.65;">架构规划</span></div><div class="pv-menu-item"><span>/review</span><span style="opacity:.65;">代码审查</span></div><div class="pv-menu-item"><span>/compact</span><span style="opacity:.65;">精简上下文</span></div></div></div>`;
+        return `${loc("输入框内键入「/」· 上方弹出命令菜单")}<div class="pv-stack"><div class="pv-glass pv-focus pv-menu"><div class="pv-menu-item hi"><span>/plan</span><span style="opacity:.72;">架构规划</span></div><div class="pv-menu-item"><span>/review</span><span style="opacity:.72;">代码审查</span></div></div><div class="pv-ctx pv-anchor-bar"><span>/ | <span style="opacity:.7;">输入斜杠触发</span></span><span class="pv-pill-acc">/</span></div></div>`;
       }
       if (zone === "attach") {
-        return `<div class="pv-stack"><div class="pv-glass pv-menu"><div class="pv-menu-item hi"><span>📎 添加照片和文件</span></div><div class="pv-menu-item"><span>🔍 深度研究</span></div><div class="pv-menu-item"><span>🎨 创建图像</span></div></div></div>`;
+        return `${loc("点击输入框「+」· 附件与上下文菜单")}<div class="pv-stack"><div class="pv-glass pv-focus pv-menu"><div class="pv-menu-item hi"><span>📎 添加照片和文件</span></div><div class="pv-menu-item"><span>🔍 深度研究 · 🎨 图像</span></div></div><div class="pv-ctx pv-anchor-bar"><span class="pv-pill-acc">+</span><span style="opacity:.78;">点击输入框左下角加号弹出</span></div></div>`;
+      }
+      if (zone === "sidebarPop") {
+        return `${loc("侧栏左下角 · 点击「额度 / 头像」弹出浮层")}<div class="pv-sbpop-wrap">
+          <div class="pv-ctx pv-dock-mini">
+            <span style="font-size:9px;opacity:.7;">侧栏底部</span>
+            <div style="display:flex;flex-direction:column;gap:3px;">
+              <div class="pv-dock-ico on"><span>◎</span><span>额度</span></div>
+              <div class="pv-dock-ico on"><span>👤</span><span>头像</span></div>
+            </div>
+          </div>
+          <div class="pv-glass pv-focus pv-sbpop">
+            <div style="display:flex;justify-content:space-between;align-items:center;font-weight:660;"><span>用量与账户</span><span class="pv-pill-acc">基线晶透</span></div>
+            <div style="display:flex;justify-content:space-between;font-size:9.5px;opacity:.84;"><span>5 小时额度</span><span>剩余 92%</span></div>
+            <div class="pv-sbpop-bar"><div class="pv-sbpop-fill"></div></div>
+            <div class="pv-menu-item hi" style="padding:3px 6px;font-size:10px;"><span>管理用量 ↗</span><span>账户设置</span></div>
+          </div>
+        </div>`;
       }
       if (zone === "popover") {
-        return `<div class="pv-stack"><div class="pv-glass pv-menu"><div class="pv-menu-item hi"><span>GPT-6.2 Sol</span><span class="pv-pill-mini">轻度</span></div><div class="pv-menu-item"><span>GPT-5.4</span><span style="opacity:.65;">均衡</span></div><div class="pv-menu-item"><span>深度思考</span><span style="opacity:.65;">高推理</span></div></div></div>`;
+        return `${loc("模型 / 思考强度 / 会话「⋯」右键菜单")}<div class="pv-stack"><div class="pv-glass pv-focus pv-menu"><div class="pv-menu-item hi"><span>✓ GPT-6.2 Sol</span><span class="pv-pill-mini">轻度</span></div><div class="pv-menu-item"><span>深度思考</span><span style="opacity:.72;">高推理</span></div></div><div class="pv-ctx pv-anchor-bar"><span>触发源：模型选择 / 思考强度 / ⋯</span><span class="pv-pill-mini">▾</span></div></div>`;
       }
       if (zone === "settings") {
-        return `<div class="pv-stack"><div class="pv-glass pv-settings">
+        return `${loc("原生设置窗口 · 分组卡片与纯圆开关")}<div class="pv-stack"><div class="pv-glass pv-focus pv-settings">
           <div class="pv-set-row"><span>启用权限通知</span><button type="button" class="pv-toggle" data-pv-tg="A" data-on="${runtime.previewToggleA}"><span class="pv-toggle-knob"></span></button></div>
           <div class="pv-set-row"><span>启用问题通知</span><button type="button" class="pv-toggle" data-pv-tg="B" data-on="${runtime.previewToggleB}"><span class="pv-toggle-knob"></span></button></div>
         </div></div>`;
       }
       if (zone === "studio") {
-        return `<div class="pv-stack"><div class="pv-glass pv-header" style="width:74%;border-radius:999px;"><span>◆ 皮肤 · 液态玻璃</span><span class="pv-pill-mini">悬浮面板</span></div></div>`;
+        return `${loc("窗口角落 · 当前液态玻璃调校面板与圆钮")}<div class="pv-ctx pv-corner-stage"><div class="pv-glass pv-focus pv-header" style="width:auto;padding:5px 11px;border-radius:999px;gap:8px;"><span>◆ 皮肤 · 液态玻璃</span><span class="pv-pill-mini">面板</span></div><div class="pv-glass pv-focus pv-orb-mini">◆</div></div>`;
       }
-      return `<div class="pv-stack">
+      return `${loc("全应用全局默认基准 · 所有未单独调节区域继承")}<div class="pv-stack">
         <div class="pv-glass pv-switcher" style="transform:scale(.88);"><span class="pv-sw-thumb" style="transform:translateX(${runtime.previewSwitchIdx * 100}%)"></span><button type="button" class="pv-sw-btn" data-pv-sw="0">聊天</button><button type="button" class="pv-sw-btn" data-pv-sw="1">工作</button></div>
-        <div class="pv-glass pv-composer" style="padding:7px 11px;"><div class="pv-comp-bot"><span>询问 ChatGPT…</span><span class="pv-send">↑</span></div></div>
+        <div class="pv-glass pv-composer-pill" style="padding:6px 11px;"><span>询问 ChatGPT…</span><span class="pv-send">↑</span></div>
       </div>`;
     };
 
@@ -5702,10 +6466,11 @@
             { transform: `translate3d(${curFabPos.x.toFixed(1)}px, ${curFabPos.y.toFixed(1)}px, 0) scale(1)` },
           ], { duration: 200, easing: "cubic-bezier(0.22, 1.24, 0.36, 1)" });
         };
+        // HarmonyOS 7 Exit-Only Gaussian Blur Dissolve on Studio drawer close (0px blur on open!)
         const animation = drawer.animate([
-          { transform: startT, borderRadius: "24px", opacity: 1 },
-          { transform: endT, borderRadius: "999px", opacity: 0.15 },
-        ], { duration: 200, easing: "cubic-bezier(0.32, 0, 0.28, 1)" });
+          { transform: startT, borderRadius: "24px", opacity: 1, filter: "blur(0px)" },
+          { transform: endT, borderRadius: "999px", opacity: 0.12, filter: "blur(12px)" },
+        ], { duration: 205, easing: "cubic-bezier(0.32, 0, 0.28, 1)" });
         runtime.activeFlipAnim = animation;
         animation.onfinish = finishClose;
       }

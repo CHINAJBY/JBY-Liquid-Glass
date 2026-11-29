@@ -796,7 +796,7 @@
     .agy-toast,
     [data-ds-part="dialog"],
     [data-base-ui-portal] :is([role="menu"], [role="listbox"], [role="dialog"])
-  ) {
+  ):not([data-dream-agy-composer-menu]) {
     isolation: isolate;
     background: var(--ds-lg-popover-bg) !important;
     background-color: transparent !important;
@@ -822,7 +822,7 @@
     .agy-toast,
     [data-ds-part="dialog"],
     [data-base-ui-portal] :is([role="menu"], [role="listbox"], [role="dialog"])
-  ) {
+  ):not([data-dream-agy-composer-menu]) {
     border-color: rgb(255 255 255 / var(--ds-lg-z-popover-rim-a, .24)) !important;
   }
 
@@ -833,6 +833,40 @@
     border: 1px solid rgb(18 28 48 / var(--ds-lg-z-popover-rim-a, .16)) !important;
     border-radius: 14px !important;
     box-shadow: 0 10px 22px -5px rgb(16 24 44 / .18), inset 0 1.5px 0 var(--ds-lg-rim-spec) !important;
+  }
+
+  /* The two composer menus use the material of their own tuning zone. */
+  html[data-dream-skin="active"][data-dream-lg="on"] [data-dream-agy-composer-menu="slash"] {
+    --ds-agy-menu-background: linear-gradient(158deg, rgb(255 255 255 / var(--ds-lg-z-slash-hi, .34)), rgb(248 251 255 / var(--ds-lg-z-slash-mid, .14)) 58%, rgb(244 248 255 / var(--ds-lg-z-slash-lo, .24)));
+    --ds-agy-menu-lens: var(--ds-lg-lens-slash, blur(0px));
+    --ds-agy-menu-blur: var(--ds-lg-z-slash-blur, 7.5px);
+    --ds-agy-menu-rim: var(--ds-lg-z-slash-rim-a, .18);
+  }
+
+  html[data-dream-skin="active"][data-dream-lg="on"] [data-dream-agy-composer-menu="attach"] {
+    --ds-agy-menu-background: linear-gradient(158deg, rgb(255 255 255 / var(--ds-lg-z-attach-hi, .34)), rgb(248 251 255 / var(--ds-lg-z-attach-mid, .14)) 58%, rgb(244 248 255 / var(--ds-lg-z-attach-lo, .24)));
+    --ds-agy-menu-lens: var(--ds-lg-lens-attach, blur(0px));
+    --ds-agy-menu-blur: var(--ds-lg-z-attach-blur, 7.5px);
+    --ds-agy-menu-rim: var(--ds-lg-z-attach-rim-a, .18);
+  }
+
+  html[data-dream-skin="active"][data-dream-shell="dark"][data-dream-lg="on"] [data-dream-agy-composer-menu="slash"] {
+    --ds-agy-menu-background: linear-gradient(158deg, var(--ds-lg-z-slash-dark-hi, rgb(28 35 52 / .32)), var(--ds-lg-z-slash-dark-mid, rgb(20 26 40 / .44)) 58%, var(--ds-lg-z-slash-dark-lo, rgb(14 18 28 / .50)));
+  }
+
+  html[data-dream-skin="active"][data-dream-shell="dark"][data-dream-lg="on"] [data-dream-agy-composer-menu="attach"] {
+    --ds-agy-menu-background: linear-gradient(158deg, var(--ds-lg-z-attach-dark-hi, rgb(28 35 52 / .32)), var(--ds-lg-z-attach-dark-mid, rgb(20 26 40 / .44)) 58%, var(--ds-lg-z-attach-dark-lo, rgb(14 18 28 / .50)));
+  }
+
+  html[data-dream-skin="active"][data-dream-lg="on"] [data-dream-agy-composer-menu],
+  html[data-dream-skin="active"][data-dream-wallpaper-ready="1"][data-dream-lg="on"] [data-dream-agy-composer-menu] {
+    isolation: isolate;
+    background: var(--ds-agy-menu-background) !important;
+    border-radius: 22px !important;
+    backdrop-filter: var(--ds-agy-menu-lens) blur(var(--ds-agy-menu-blur)) saturate(1.48) !important;
+    -webkit-backdrop-filter: var(--ds-agy-menu-lens) blur(var(--ds-agy-menu-blur)) saturate(1.48) !important;
+    border: 1px solid rgb(var(--ds-text-rgb, 18 28 48) / var(--ds-agy-menu-rim)) !important;
+    box-shadow: var(--ds-lg-shadow-sep), inset 0 1px 0 rgb(255 255 255 / clamp(.04, calc(var(--ds-agy-menu-rim) * 3), .85)) !important;
   }
 
   /* 7. HarmonyOS 7 Segmented Pill Sliding Capsule */
