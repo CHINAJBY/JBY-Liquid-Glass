@@ -2039,15 +2039,15 @@
     const ADD_CONTEXT_SEL = '[data-composer-navigation-target="add-context"]:is([aria-expanded="true"], [data-state="open"])';
     const MENU_EDITOR_SEL = '[contenteditable="true"]:is([data-codex-composer], [data-composer-markdown])';
     const WRITING_SEL = '[data-oai-writing-block-surface], [data-testid="chatgpt-writing-block"]:not(:has([data-oai-writing-block-surface]))';
-    const BUBBLE_SEL = ':is([data-user-message-bubble="true"], [class~="bg-user-message"], [data-local-conversation-user-anchor] [class*="max-w-"][class*="rounded-2xl"], [data-message-author-role="user"] .user-message-bubble-color, [data-message-author-role="user"] > div > div[class*="rounded-"])';
+    const BUBBLE_SEL = ':is([data-user-message-bubble="true"], [class~="bg-user-message"], [data-local-conversation-user-anchor] [class*="max-w-"][class*="rounded-2xl"], [data-message-author-role="user"] .user-message-bubble-color, [data-message-author-role="user"] > div > div[class*="rounded-"], .messaging-root .message-row.self:not(.assistant) .message-bubble:not(:has([data-orbit-message-parts])))';
     const GOAL_BUTTON_SEL = 'button:is([aria-label="Clear goal" i], [aria-label="清除目标"])';
     // NEVER include `[inert]` here: opening a Radix modal dropdown (`Codex v` etc.) temporarily puts `inert`
     // on the visible active page and would otherwise strip Liquid Glass off the visible composer!
     const ACTIVE_PAGE_OFF = '[data-app-shell-active-page="false"]';
-    const OUTPUT_SURFACE_SEL = `${WRITING_SEL}, [data-dream-lg-surface="turn-diff"], .thread-scroll-container [data-markdown-copy="code-block"]:not([data-oai-writing-block-surface] *, [data-testid="chatgpt-writing-block"] *, [data-dream-lg-surface="turn-diff"] *)`;
+    const OUTPUT_SURFACE_SEL = `${WRITING_SEL}, [data-dream-lg-surface="turn-diff"], :is(.thread-scroll-container, .messaging-root) [data-markdown-copy="code-block"]:not([data-oai-writing-block-surface] *, [data-testid="chatgpt-writing-block"] *, [data-dream-lg-surface="turn-diff"] *)`;
     const MESSAGE_LENS_SEL = `${BUBBLE_SEL}, ${OUTPUT_SURFACE_SEL}`;
     const POPOVER_LENS_SEL = ':is([data-radix-menu-content], [data-radix-popper-content-wrapper] > [role="menu"], [data-radix-popper-content-wrapper] > [role="listbox"], [data-radix-popper-content-wrapper] > [role="dialog"], [data-radix-popper-content-wrapper] > div[data-state="open"]:not([role="tooltip"]), [data-native-menu-root]:popover-open, [role="listbox"][popover]:popover-open, [popover]:popover-open:not([role="tooltip"]):not([popover="hint"]), [role="menu"]:not([data-native-menu-root] *):not([data-radix-menu-content] *):not([popover] *), [data-ds-part="dialog"][aria-modal="true"]:not(:has([data-settings-panel])), [data-dream-lg-sidebar-preview="card"]):not([data-dream-lg-zone="sidebarPop"], [data-dream-lg-menu], [data-dream-lg-menu] *, [data-dream-lg-sidebar-preview="tooltip"], :has(> [data-dream-lg-sidebar-preview]))';
-    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], [data-dil-response], [data-d-component], [data-library-card], [data-space-preview-stage], [data-settings-panel], [data-radix-menu-content], [data-radix-popper-content-wrapper], [popover], [role="listbox"], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], ${SIDEBAR_LENS_SEL}, ${HEADER_LENS_SEL}, ${TITLEBAR_LENS_SEL}, .group\\/turn-diff-header`;
+    const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], [data-dil-response], [data-d-component], .messaging-root, [data-dot-message], [data-dot-request-card], [data-library-card], [data-space-preview-stage], [data-settings-panel], [data-radix-menu-content], [data-radix-popper-content-wrapper], [popover], [role="listbox"], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], ${SIDEBAR_LENS_SEL}, ${HEADER_LENS_SEL}, ${TITLEBAR_LENS_SEL}, .group\\/turn-diff-header`;
     const BANNER_SEL = 'aside[class*="banner-"], [class*="ComposerBannerPortal"] aside';
     const LENS_SLOTS = [
       { name: "composerChat", zone: "composerChat", filterId: "ds-lg-lens-composer-chat", cssVar: "--ds-lg-lens-composer-chat", selector: '[data-dream-lg-zone="composerChat"]', multi: true, baseScale: 32, maxHeightRatio: 0.36, defaultR: 26, bezelFn: (w, h) => Math.max(14, Math.min(25, Math.min(w, h) * 0.31)) },
@@ -2602,7 +2602,7 @@
 
       // Sibling pages (定时任务 / 插件 / 探索 / 代码审查 / 站点): adapt opaque white cards
       for (const mainEl of document.querySelectorAll('main:not([data-app-shell-active-page="false"])')) {
-        if (mainEl.closest(ACTIVE_PAGE_OFF) || mainEl.querySelector(".thread-scroll-container") || mainEl.querySelector("[data-settings-panel]")) continue;
+        if (mainEl.closest(ACTIVE_PAGE_OFF) || mainEl.querySelector(".thread-scroll-container, .messaging-root") || mainEl.matches(".thread-pane") || mainEl.querySelector("[data-settings-panel]")) continue;
         for (const el of mainEl.querySelectorAll('div[class*="rounded-2xl"], div[class*="rounded-xl"], article[class*="rounded-"]')) {
           if (el.hasAttribute("data-dream-lg-page-card") || el.closest("[data-dream-lg-composer], [data-library-card], [data-dil-response], [data-dream-lg-page-card], [role='menu'], [role='dialog']")) continue;
           const r = el.getBoundingClientRect();
@@ -4197,7 +4197,7 @@ void main() {
 
     const BUSY_COMPOSER_SCOPE = `:is([data-codex-composer-root], ${COMPOSER_SEL}, [data-composer-rail], [data-dream-lg-surface="thread-tray"])`;
     const BUSY_PAGE_SCOPE = '[data-app-shell-active-page], main, [role="main"]';
-    const BUSY_TURN_SCOPE = ':is([data-local-conversation-final-assistant], [data-testid^="conversation-turn-"], .thread-scroll-container)';
+    const BUSY_TURN_SCOPE = ':is([data-local-conversation-final-assistant], [data-testid^="conversation-turn-"], .thread-scroll-container, .messaging-root)';
     const BUSY_CONTROL_SEL = `:is(button, [role="button"]):is(
       [data-testid="stop"], [data-testid="stop-button"], [data-testid$="-stop-button"], [data-testid="stop-generating-button"],
       [data-testid="steer-button"], [data-testid="composer-steer-button"], [data-testid="cancel-task-button"], [data-composer-navigation-target="stop"],
@@ -4208,10 +4208,11 @@ void main() {
     ):not([data-testid*="voice" i], [aria-label*="voice" i], [aria-label*="record" i], [aria-label*="语音"], [aria-label*="录音"])`;
     const BUSY_GOAL_SEL = '[data-dream-lg-goal-rail]';
     const BUSY_GOAL_SIGNAL_SEL = ':is(button, [role="button"]):is([aria-label="Pause" i], [aria-label^="Pause " i], [aria-label^="暂停"]), [role="progressbar"], .animate-spin, [aria-busy="true"]';
-    const BUSY_TURN_ATTRS = ["data-streaming", "data-is-streaming", "data-status", "data-turn-status", "data-agent-running", "data-codex-turn-running"];
+    const BUSY_TURN_ATTRS = ["data-streaming", "data-is-streaming", "data-status", "data-turn-status", "data-agent-running", "data-codex-turn-running", "data-visible"];
     const BUSY_TURN_SEL = `:is([data-message-author-role="assistant"], [data-local-conversation-final-assistant], [data-testid^="conversation-turn-"])[aria-busy="true"],
       [data-streaming="true"], [data-is-streaming="true"], [data-turn-status="in_progress"], [data-turn-status="running"],
       [data-agent-running="true"], [data-codex-turn-running="true"],
+      .messaging-root .working-indicator[data-visible="true"],
       :is([data-message-author-role="assistant"], [data-local-conversation-final-assistant], [data-testid^="conversation-turn-"], .thread-scroll-container *)[data-status="in_progress"],
       :is([data-testid="streaming-indicator"], [data-testid="assistant-streaming-indicator"]):not([data-streaming="false"], [data-is-streaming="false"])`;
     const BUSY_SIGNAL_SEL = `${BUSY_CONTROL_SEL}, ${BUSY_TURN_SEL}`;
@@ -4226,7 +4227,7 @@ void main() {
       const direct = signal.closest("[data-dream-lg-composer]");
       if (isVisibleBusyNode(direct)) return direct;
       const host = signal.closest('[data-codex-composer-root], [data-dream-lg-surface="rail-host"], [data-dream-lg-surface="thread-tray"]');
-      const thread = signal.closest(".thread-scroll-container")?.parentElement;
+      const thread = signal.closest(".thread-scroll-container, .messaging-root")?.parentElement;
       const main = signal.closest('main, [role="main"]');
       const page = signal.closest('[data-app-shell-active-page]');
       for (const scope of new Set([host, thread, main, page])) {
@@ -4532,9 +4533,9 @@ void main() {
         return;
       }
       const activePage = document.querySelector('[data-app-shell-active-page="true"]');
-      const target = activePage?.querySelector('.thread-scroll-container, [role="main"]')
+      const target = activePage?.querySelector('.thread-scroll-container, .messaging-root, [role="main"]')
         || activePage
-        || document.querySelector('.thread-scroll-container, main [role="main"]');
+        || document.querySelector('.thread-scroll-container, .messaging-root, main [role="main"]');
       if (target) triggerH7ViewEnter(target);
     };
     // STRICTLY exclude `Codex v` mode dropdown trigger & `Chat | Work` segmented switcher (prevents Codex flash & Work FLIP detach!)
@@ -4545,7 +4546,7 @@ void main() {
         requestAnimationFrame(() => triggerActiveContentViewEnter(true));
         return;
       }
-      if (target.closest?.('aside.app-shell-left-panel :is([data-app-action-sidebar-thread-row], nav a)')) {
+      if (target.closest?.('aside.app-shell-left-panel :is([data-app-action-sidebar-thread-row], [data-sidebar-destination^="builtin:orbit:"], nav a)')) {
         requestAnimationFrame(() => triggerActiveContentViewEnter(false));
       }
     };

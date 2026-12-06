@@ -400,6 +400,13 @@
   2. **聚焦态过期回写防护与光标钉固**：惰性包装 DIL 控件实例上的 `value` 描述符（保留原 React `_valueTracker` 描述符并在卸载时无损恢复），聚焦且处于组合态、或收到用户已经输入/删除越过的历史旧值（`recentVals` 环形缓存）/ 活跃编辑窗口（`2200ms`）内的过期回写时直接拦截（保留真实 DOM 内容与光标位置），并在 `240ms` 后或 `focusout` 时自动尾部补齐同步（上限 `MAX_RESYNC_ATTEMPTS = 2` 防死循环），确保点击「提交」时 DIL Worker 100% 拿到最新文本；未聚焦时的程序重置/清空（如点击「清空/下一题」）与聚焦显式清空（`""`）完全放行；
   3. 同步在 `onMenuInput` 首行增加 `if (event.isComposing) return;`，确保主聊天 `.ProseMirror` 组合期间也不触发任何多余光学刷新。
 
+### 49. 【v6.3】ChatGPT Dots / Orbit 模式全皮肤液态玻璃适配规范（清黑幕、去 `article.message-row` 误套框、双端玻璃气泡与浮标）
+- **故障现象**（用户录屏 `屏幕录制_2026-12-06_134624.mp4`）：切换到 Dots 模式（「小小姜」）后，主区域 `y >= 118px` 被 4 层不透明纯黑背景（`.messaging-root` / `.messaging-embedded` / `.thread-pane` / `main.thread-pane`）整块盖死，导致壁纸消失、底部输入框折射纯黑；每条消息外层 `article.message-row` 被通用 `article` 规则误套上 `736px` 满宽模糊矩形框；用户气泡保持实心亮蓝 `rgb(0, 177, 255)`，表情回应徽章带实心黑底与 `2px` 实黑描边，顶部「小小姜」浮标在消息上滚时与正文文字重叠。
+- **硬性规则**：
+  - 通用 `article` 玻璃卡片规则（`assets/dream-skin.css`）必须严格排除 `.message-row`（`article:not(.message-row)`），且 `.messaging-root article.message-row` 与多段容器 `.message-surface > .message-bubble:has([data-orbit-message-parts])` 保持完全无框透明，防止整行套框与代码块双重套框；
+  - 清除 `.messaging-root` / `.messaging-embedded` / `.thread-pane` / `main.thread-pane` 全部 4 层不透明背景及 `.composer-wrap:not([data-has-composer-surface])` 实色底边；**严禁在 `.messages-scroll` 上使用 `mask-image`**（Chromium 会创建 Backdrop Root 阻断子气泡 `backdrop-filter` 采样壁纸），改为给顶部 `.group\/orbit-profile span[class*="group-hover/orbit-profile"]` 常驻独立毛玻璃徽章衬底隔离上滚文字；
+  - 暗色/浅色/烟灰/经典全皮肤自动适配：左侧 Dot 气泡与 `.working-indicator` 采用黑曜石/珍珠水晶玻璃（保留原生分组圆角），右侧用户气泡纳入 `BUBBLE_SEL`（获动态 Snell 折射 + 强调色左缘 + 纯白菲涅耳边 + `var(--ds-text)` 跨明暗可读字色），代码块纳入 `OUTPUT_SURFACE_SEL`，同步适配 `[data-dot-request-card]` / `.guided-connection-card` / `[data-dot-answer-card]` / `.group\/resource-card` / `.message-reaction` / `.file-drop-overlay` / `.reply-chain-panel`，并在 `syncSurfaceMarkers` 中跳过 `.messaging-root` / `main.thread-pane`，在 `BUSY_TURN_SEL` 中接入 `.messaging-root .working-indicator[data-visible="true"]` 与侧栏 `[data-sidebar-destination^="builtin:orbit:"]` 动效。
+
 
 ---
 
