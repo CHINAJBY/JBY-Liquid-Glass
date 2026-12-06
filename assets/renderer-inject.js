@@ -1798,15 +1798,15 @@
     return (multiplier <= 1 ? normal * multiplier : normal + (limit - normal) * (multiplier - 1)).toFixed(2);
   };
 
-  // DPR-calibrated strictly monotonic no-fold bound: keeps inward feDisplacementMap 100% fold-free
-  // across 1x/1.5x/2x HiDPI screens while maximizing convex thickness across the wider 14-25px Antigravity bezel.
-  const monotonicLensCap = (bezelPx, heightPx, strengthPct = 128, maxHeightRatio = 0.34) => {
-    const dpr = Math.max(1, Math.min(3, Number(window.devicePixelRatio) || 1));
-    const strNorm = Math.max(0.1, Math.min(2.0, (Math.round(strengthPct / 10) * 10) / 100));
-    const exp = 1.42 + 0.24 * Math.min(1.4, strNorm);
-    const gain = Math.min(0.96, 0.56 + 0.30 * Math.min(1.35, strNorm));
-    const monoLimit = (1.62 * Math.max(5, bezelPx)) / Math.max(0.45, gain * exp * dpr);
-    return Math.max(4.5, Math.min(26 / dpr, monoLimit, (heightPx * maxHeightRatio) / dpr));
+  // Positive-scale convex meniscus refraction bound (1:1 Antigravity physics):
+  // Positive +scale paired with inward (-nx/-ny) Snell map pulls rays strictly INWARD from every
+  // curved bevel edge — dramatic liquid-crystal scroll refraction with ZERO outward V-mirror fold on 1x/2x HiDPI.
+  const monotonicLensCap = (bezelPx, heightPx, strengthPct = 128, maxHeightRatio = 0.58) => {
+    const strNorm = Math.max(0.2, Math.min(2.0, (Math.round(strengthPct / 10) * 10) / 100));
+    const scaleBoost = 0.72 + 0.28 * Math.min(1.4, strNorm);
+    const bezLimit = Math.max(14, bezelPx * 1.85 * scaleBoost);
+    const hLimit = Math.max(14, heightPx * Math.max(0.42, maxHeightRatio));
+    return Math.max(10, Math.min(38, bezLimit, hLimit));
   };
 
   // Solve HarmonyOS 7 ArkUI damped harmonic oscillator -> CSS linear() timing function
@@ -2050,40 +2050,40 @@
     const OPTICS_STRUCTURAL_SEL = `[data-codex-composer-root], [data-composer-rail-item], [data-composer-utility-rail], [data-dil-response], [data-d-component], .messaging-root, [data-dot-message], [data-dot-request-card], [data-library-card], [data-space-preview-stage], [data-settings-panel], [data-radix-menu-content], [data-radix-popper-content-wrapper], [popover], [role="listbox"], ${COMPOSER_SEL}, ${RAIL_SEL}, ${MENU_OVERLAY_SEL}, [data-mention-list-scroll-area], [data-mention-section-id], ${MESSAGE_LENS_SEL}, [data-local-conversation-user-anchor], [role="dialog"], [role="menu"], [role="tablist"], [role="radiogroup"], ${SIDEBAR_LENS_SEL}, ${HEADER_LENS_SEL}, ${TITLEBAR_LENS_SEL}, .group\\/turn-diff-header`;
     const BANNER_SEL = 'aside[class*="banner-"], [class*="ComposerBannerPortal"] aside';
     const LENS_SLOTS = [
-      { name: "composerChat", zone: "composerChat", filterId: "ds-lg-lens-composer-chat", cssVar: "--ds-lg-lens-composer-chat", selector: '[data-dream-lg-zone="composerChat"]', multi: true, baseScale: 32, maxHeightRatio: 0.36, defaultR: 26, bezelFn: (w, h) => Math.max(14, Math.min(25, Math.min(w, h) * 0.31)) },
-      { name: "composerWork", zone: "composerWork", filterId: "ds-lg-lens-composer-work", cssVar: "--ds-lg-lens-composer-work", selector: '[data-dream-lg-zone="composerWork"]', multi: true, baseScale: 32, maxHeightRatio: 0.36, defaultR: 26, bezelFn: (w, h) => Math.max(14, Math.min(25, Math.min(w, h) * 0.31)) },
-      { name: "workRail", zone: "workRail", filterId: "ds-lg-lens-work-rail", cssVar: "--ds-lg-lens-work-rail", selector: WORK_RAIL_SEL, multi: true, baseScale: 19, maxHeightRatio: 0.34, defaultR: 16, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.30)) },
-      { name: "composerCodex", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex", cssVar: "--ds-lg-lens-composer-codex", selector: '[data-dream-lg-zone="composerCodex"]', multi: true, baseScale: 32, maxHeightRatio: 0.36, defaultR: 26, bezelFn: (w, h) => Math.max(14, Math.min(25, Math.min(w, h) * 0.31)) },
-      { name: "codexRail", zone: "codexRail", filterId: "ds-lg-lens-codex-rail", cssVar: "--ds-lg-lens-codex-rail", selector: ABOVE_RAIL_SEL, multi: true, baseScale: 19, maxHeightRatio: 0.34, defaultR: 16, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.30)) },
-      { name: "goal", zone: "codexRail", filterId: "ds-lg-lens-goal", cssVar: "--ds-lg-lens-codex-rail", selector: GOAL_ITEM_SEL, multi: true, baseScale: 12, maxHeightRatio: 0.30, defaultR: 14, bezelFn: (w, h) => Math.max(7, Math.min(16, Math.min(w, h) * 0.28)) },
-      { name: "switcher", zone: "switcher", filterId: "ds-lg-lens-switcher", cssVar: "--ds-lg-lens-switcher", selector: SWITCHER_LENS_SEL, multi: true, baseScale: 16, maxHeightRatio: 0.34, defaultR: 18, bezelFn: (w, h) => Math.max(9, Math.min(16, Math.min(w, h) * 0.36)) },
-      { name: "header", zone: "header", filterId: "ds-lg-lens-header", cssVar: "--ds-lg-lens-header", selector: HEADER_LENS_SEL, multi: true, baseScale: 10, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(18, Math.min(w, h) * 0.30)) },
-      { name: "titlebar", zone: "header", filterId: "ds-lg-lens-titlebar", cssVar: "--ds-lg-lens-header", selector: TITLEBAR_LENS_SEL, baseScale: 9, maxHeightRatio: 0.28, defaultR: 2, bezelFn: (w, h) => Math.max(6, Math.min(16, Math.min(w, h) * 0.30)) },
-      { name: "sidebar", zone: "sidebar", filterId: "ds-lg-lens-sidebar", cssVar: "--ds-lg-lens-sidebar", selector: SIDEBAR_LENS_SEL, baseScale: 26, maxHeightRatio: 0.30, defaultR: 24, bezelFn: (w, h) => Math.max(14, Math.min(22, Math.min(w, h) * 0.10)) },
-      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
-      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
-      { name: "sidebarPop", zone: "sidebarPop", filterId: "ds-lg-lens-sidebar-pop", cssVar: "--ds-lg-lens-sidebar-pop", selector: '[data-dream-lg-zone="sidebarPop"]', multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
-      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover-live", cssVar: "--ds-lg-lens-popover", selector: POPOVER_LENS_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.28, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(18, Math.min(w, h) * 0.16)) },
+      { name: "composerChat", zone: "composerChat", filterId: "ds-lg-lens-composer-chat", cssVar: "--ds-lg-lens-composer-chat", selector: '[data-dream-lg-zone="composerChat"]', multi: true, baseScale: 36, maxHeightRatio: 0.56, defaultR: 26, bezelFn: (w, h) => Math.max(15, Math.min(26, Math.min(w, h) * 0.34)) },
+      { name: "composerWork", zone: "composerWork", filterId: "ds-lg-lens-composer-work", cssVar: "--ds-lg-lens-composer-work", selector: '[data-dream-lg-zone="composerWork"]', multi: true, baseScale: 36, maxHeightRatio: 0.58, defaultR: 26, bezelFn: (w, h) => Math.max(15, Math.min(26, Math.min(w, h) * 0.32)) },
+      { name: "workRail", zone: "workRail", filterId: "ds-lg-lens-work-rail", cssVar: "--ds-lg-lens-work-rail", selector: WORK_RAIL_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.52, defaultR: 16, bezelFn: (w, h) => Math.max(10, Math.min(18, Math.min(w, h) * 0.32)) },
+      { name: "composerCodex", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex", cssVar: "--ds-lg-lens-composer-codex", selector: '[data-dream-lg-zone="composerCodex"]', multi: true, baseScale: 36, maxHeightRatio: 0.58, defaultR: 26, bezelFn: (w, h) => Math.max(15, Math.min(26, Math.min(w, h) * 0.32)) },
+      { name: "codexRail", zone: "codexRail", filterId: "ds-lg-lens-codex-rail", cssVar: "--ds-lg-lens-codex-rail", selector: ABOVE_RAIL_SEL, multi: true, baseScale: 24, maxHeightRatio: 0.52, defaultR: 16, bezelFn: (w, h) => Math.max(10, Math.min(18, Math.min(w, h) * 0.32)) },
+      { name: "goal", zone: "codexRail", filterId: "ds-lg-lens-goal", cssVar: "--ds-lg-lens-codex-rail", selector: GOAL_ITEM_SEL, multi: true, baseScale: 16, maxHeightRatio: 0.56, defaultR: 14, bezelFn: (w, h) => Math.max(8, Math.min(16, Math.min(w, h) * 0.30)) },
+      { name: "switcher", zone: "switcher", filterId: "ds-lg-lens-switcher", cssVar: "--ds-lg-lens-switcher", selector: SWITCHER_LENS_SEL, multi: true, baseScale: 20, maxHeightRatio: 0.62, defaultR: 18, bezelFn: (w, h) => Math.max(10, Math.min(16, Math.min(w, h) * 0.36)) },
+      { name: "header", zone: "header", filterId: "ds-lg-lens-header", cssVar: "--ds-lg-lens-header", selector: HEADER_LENS_SEL, multi: true, baseScale: 14, maxHeightRatio: 0.52, defaultR: 2, bezelFn: (w, h) => Math.max(7, Math.min(18, Math.min(w, h) * 0.30)) },
+      { name: "titlebar", zone: "header", filterId: "ds-lg-lens-titlebar", cssVar: "--ds-lg-lens-header", selector: TITLEBAR_LENS_SEL, baseScale: 12, maxHeightRatio: 0.52, defaultR: 2, bezelFn: (w, h) => Math.max(7, Math.min(16, Math.min(w, h) * 0.30)) },
+      { name: "sidebar", zone: "sidebar", filterId: "ds-lg-lens-sidebar", cssVar: "--ds-lg-lens-sidebar", selector: SIDEBAR_LENS_SEL, baseScale: 30, maxHeightRatio: 0.50, defaultR: 24, bezelFn: (w, h) => Math.max(14, Math.min(22, Math.min(w, h) * 0.10)) },
+      { name: "slash", zone: "slash", filterId: "ds-lg-lens-slash", cssVar: "--ds-lg-lens-slash", selector: SLASH_SEL, multi: true, baseScale: 28, maxHeightRatio: 0.54, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(20, Math.min(w, h) * 0.22)) },
+      { name: "attach", zone: "attach", filterId: "ds-lg-lens-attach", cssVar: "--ds-lg-lens-attach", selector: ATTACH_SEL, multi: true, baseScale: 28, maxHeightRatio: 0.54, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(20, Math.min(w, h) * 0.22)) },
+      { name: "sidebarPop", zone: "sidebarPop", filterId: "ds-lg-lens-sidebar-pop", cssVar: "--ds-lg-lens-sidebar-pop", selector: '[data-dream-lg-zone="sidebarPop"]', multi: true, baseScale: 28, maxHeightRatio: 0.54, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(20, Math.min(w, h) * 0.22)) },
+      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover-live", cssVar: "--ds-lg-lens-popover", selector: POPOVER_LENS_SEL, multi: true, baseScale: 28, maxHeightRatio: 0.54, defaultR: 22, bezelFn: (w, h) => Math.max(12, Math.min(20, Math.min(w, h) * 0.22)) },
     ];
     const SHARED_FILTERS = [
-      { name: "composerChatShared", zone: "composerChat", filterId: "ds-lg-lens-composer-chat-shared", cssVar: "--ds-lg-lens-composer-chat", w: 640, h: 96, r: 26, bez: 20, baseScale: 32 },
-      { name: "composerWorkShared", zone: "composerWork", filterId: "ds-lg-lens-composer-work-shared", cssVar: "--ds-lg-lens-composer-work", w: 640, h: 96, r: 26, bez: 20, baseScale: 32 },
-      { name: "workRailShared", zone: "workRail", filterId: "ds-lg-lens-work-rail-shared", cssVar: "--ds-lg-lens-work-rail", w: 608, h: 44, r: 16, bez: 13, baseScale: 19 },
-      { name: "composerCodexShared", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex-shared", cssVar: "--ds-lg-lens-composer-codex", w: 640, h: 96, r: 26, bez: 20, baseScale: 32 },
-      { name: "codexRailShared", zone: "codexRail", filterId: "ds-lg-lens-codex-rail-shared", cssVar: "--ds-lg-lens-codex-rail", w: 608, h: 44, r: 16, bez: 13, baseScale: 19 },
-      { name: "switcherShared", zone: "switcher", filterId: "ds-lg-lens-switcher-shared", cssVar: "--ds-lg-lens-switcher", w: 184, h: 36, r: 18, bez: 13, baseScale: 16 },
-      { name: "headerShared", zone: "header", filterId: "ds-lg-lens-header-shared", cssVar: "--ds-lg-lens-header", w: 640, h: 44, r: 2, bez: 12, baseScale: 10 },
-      { name: "sidebarShared", zone: "sidebar", filterId: "ds-lg-lens-sidebar-shared", cssVar: "--ds-lg-lens-sidebar", w: 256, h: 720, r: 24, bez: 18, baseScale: 26 },
-      { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 18, baseScale: 26 },
-      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 320, h: 180, r: 22, bez: 18, baseScale: 26 },
-      { name: "agentCardShared", zone: "agentCard", filterId: "ds-lg-lens-agent-card", cssVar: "--ds-lg-lens-agent-card", w: 360, h: 200, r: 20, bez: 17, baseScale: 22 },
-      { name: "libraryShared", zone: "library", filterId: "ds-lg-lens-library", cssVar: "--ds-lg-lens-library", w: 320, h: 230, r: 20, bez: 18, baseScale: 24 },
-      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 220, h: 140, r: 20, bez: 17, baseScale: 22 },
-      { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 17, baseScale: 24 },
-      { name: "attachShared", zone: "attach", filterId: "ds-lg-lens-attach-shared", cssVar: "--ds-lg-lens-attach", w: 240, h: 280, r: 22, bez: 17, baseScale: 24 },
-      { name: "sidebarPopShared", zone: "sidebarPop", filterId: "ds-lg-lens-sidebar-pop-shared", cssVar: "--ds-lg-lens-sidebar-pop", w: 250, h: 220, r: 22, bez: 16, baseScale: 24 },
-      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 220, h: 200, r: 22, bez: 18, baseScale: 24 },
-      { name: "settings", zone: "settings", filterId: "ds-lg-lens-settings", cssVar: "--ds-lg-lens-settings", w: 480, h: 260, r: 20, bez: 17, baseScale: 20 },
+      { name: "composerChatShared", zone: "composerChat", filterId: "ds-lg-lens-composer-chat-shared", cssVar: "--ds-lg-lens-composer-chat", w: 640, h: 96, r: 26, bez: 22, baseScale: 36 },
+      { name: "composerWorkShared", zone: "composerWork", filterId: "ds-lg-lens-composer-work-shared", cssVar: "--ds-lg-lens-composer-work", w: 640, h: 96, r: 26, bez: 22, baseScale: 36 },
+      { name: "workRailShared", zone: "workRail", filterId: "ds-lg-lens-work-rail-shared", cssVar: "--ds-lg-lens-work-rail", w: 608, h: 44, r: 16, bez: 14, baseScale: 24 },
+      { name: "composerCodexShared", zone: "composerCodex", filterId: "ds-lg-lens-composer-codex-shared", cssVar: "--ds-lg-lens-composer-codex", w: 640, h: 96, r: 26, bez: 22, baseScale: 36 },
+      { name: "codexRailShared", zone: "codexRail", filterId: "ds-lg-lens-codex-rail-shared", cssVar: "--ds-lg-lens-codex-rail", w: 608, h: 44, r: 16, bez: 14, baseScale: 24 },
+      { name: "switcherShared", zone: "switcher", filterId: "ds-lg-lens-switcher-shared", cssVar: "--ds-lg-lens-switcher", w: 184, h: 36, r: 18, bez: 14, baseScale: 20 },
+      { name: "headerShared", zone: "header", filterId: "ds-lg-lens-header-shared", cssVar: "--ds-lg-lens-header", w: 640, h: 44, r: 2, bez: 12, baseScale: 14 },
+      { name: "sidebarShared", zone: "sidebar", filterId: "ds-lg-lens-sidebar-shared", cssVar: "--ds-lg-lens-sidebar", w: 256, h: 720, r: 24, bez: 20, baseScale: 30 },
+      { name: "bubbleShared", zone: "bubble", filterId: "ds-lg-lens-bubble-shared", cssVar: "--ds-lg-lens-bubble", w: 280, h: 112, r: 20, bez: 20, baseScale: 32 },
+      { name: "writingShared", zone: "writing", filterId: "ds-lg-lens-writing-shared", cssVar: "--ds-lg-lens-writing", w: 320, h: 180, r: 22, bez: 22, baseScale: 32 },
+      { name: "agentCardShared", zone: "agentCard", filterId: "ds-lg-lens-agent-card", cssVar: "--ds-lg-lens-agent-card", w: 360, h: 200, r: 20, bez: 18, baseScale: 22 },
+      { name: "libraryShared", zone: "library", filterId: "ds-lg-lens-library", cssVar: "--ds-lg-lens-library", w: 320, h: 230, r: 20, bez: 20, baseScale: 26 },
+      { name: "card", zone: "cards", filterId: "ds-lg-lens-card", cssVar: "--ds-lg-lens-card", w: 220, h: 140, r: 20, bez: 18, baseScale: 26 },
+      { name: "slashShared", zone: "slash", filterId: "ds-lg-lens-slash-shared", cssVar: "--ds-lg-lens-slash", w: 240, h: 240, r: 22, bez: 18, baseScale: 28 },
+      { name: "attachShared", zone: "attach", filterId: "ds-lg-lens-attach-shared", cssVar: "--ds-lg-lens-attach", w: 240, h: 280, r: 22, bez: 18, baseScale: 28 },
+      { name: "sidebarPopShared", zone: "sidebarPop", filterId: "ds-lg-lens-sidebar-pop-shared", cssVar: "--ds-lg-lens-sidebar-pop", w: 250, h: 220, r: 22, bez: 18, baseScale: 28 },
+      { name: "popover", zone: "popover", filterId: "ds-lg-lens-popover", cssVar: "--ds-lg-lens-popover", w: 220, h: 200, r: 22, bez: 18, baseScale: 28 },
+      { name: "settings", zone: "settings", filterId: "ds-lg-lens-settings", cssVar: "--ds-lg-lens-settings", w: 480, h: 260, r: 20, bez: 18, baseScale: 24 },
     ];
 
     const slotNodes = new Map();
@@ -2104,7 +2104,7 @@
         result: "snellMap", x: "0", y: "0", width: "100%", height: "100%", preserveAspectRatio: "none",
       });
       const feDisp = makeEl("feDisplacementMap", {
-        in: "SourceGraphic", in2: "snellMap", scale: String(-Math.abs(baseScale)),
+        in: "SourceGraphic", in2: "snellMap", scale: String(Math.abs(baseScale)),
         xChannelSelector: "R", yChannelSelector: "G",
       });
       f.append(feImg, feDisp);
@@ -2112,17 +2112,16 @@
       return { filter: f, feImg, feDisp, mode: "mono", rgbDisps: null, dispNodes: [feDisp], lastScaleKey: "" };
     };
 
-    // GPU-First 144Hz 1-Pass Snell Refraction: ALWAYS uses a single hardware-friendly <feDisplacementMap> pass
-    // (8x faster GPU fillrate on Intel Arc / D3D11 than 8-primitive 3-channel RGB feColorMatrix + feBlend!).
-    // Crystal chromatic dispersion renders at 0.00ms GPU cost via CSS buildFresnelRimGrad() prism bevels.
-    // Negative scale pairs with our inward (-nx/-ny) Snell map in Chromium/Skia so rays sample strictly
-    // inside the glass bounds without outward backdrop outset into docked rails (workRail / codexRail).
+    // GPU-First 144Hz 1-Pass Convex Snell Refraction (1:1 Antigravity physics):
+    // Positive +scale pairs with our inward (-nx/-ny) Snell map in Chromium/Skia (`P(x + scale*(R-0.5), y + scale*(G-0.5))`)
+    // so rays bend strictly INWARD from every curved edge into the pure interior — creating lush Apple/Antigravity
+    // liquid-crystal scroll refraction without outward bleed into docked rails or V-mirror folding.
     const setFilterOptics = (entry, scaleNum, _dispPct) => {
       const mag = Math.max(0, Math.abs(scaleNum));
-      const scaleKey = `m:${mag.toFixed(2)}`;
+      const scaleKey = `p:${mag.toFixed(2)}`;
       if (entry.lastScaleKey === scaleKey) return;
       entry.lastScaleKey = scaleKey;
-      const sMono = mag > 0.01 ? (-mag).toFixed(2) : "0";
+      const sMono = mag > 0.01 ? mag.toFixed(2) : "0";
       if (entry.mode !== "mono" || !entry.feDisp) {
         for (const n of entry.dispNodes) n.remove();
         const feDisp = makeEl("feDisplacementMap", {
@@ -2181,17 +2180,15 @@
       const cr = Math.max(2, Math.min(qr * sc, hw - 1, hh - 1));
       const bez = Math.max(3, Math.min(qb * sc, hw, hh));
 
-      // Mathematically strictly-monotonic Thick-Chamfer Pillowed Snell LUT (256 bins).
-      // Guarantees |d(dy)/dy| < 1 across ALL 4 edges so <feDisplacementMap> NEVER folds or creates
-      // horizontal V-mirror bands (solves 204321!), while bending background smoothly through the wide rounded chamfer.
+      // 1:1 Antigravity Thick-Chamfer Convex Meniscus Snell LUT (256 bins).
+      // Smooth 0.38 -> 1.00 outer lip taper + lush convex dome falloff curves scrolling text & cards cleanly.
       const strNorm = Math.max(0.1, Math.min(2.0, qStr / 100));
-      const exp = 1.42 + 0.24 * Math.min(1.4, strNorm);
-      const gain = Math.min(0.96, 0.56 + 0.30 * Math.min(1.35, strNorm));
+      const exp = 1.42 + 0.16 * Math.min(1.4, strNorm);
+      const gain = Math.min(0.96, 0.76 + 0.18 * Math.min(1.2, strNorm));
       const lut = new Float32Array(257);
       for (let i = 0; i <= 256; i++) {
         const u = i / 256;
-        // Gentle 4% outer lip soften + smooth strictly-monotonic cushion falloff (max slope <= 1.66)
-        const lipSoft = u < 0.04 ? (0.82 + 0.18 * (u / 0.04)) : 1;
+        const lipSoft = 0.38 + 0.62 * Math.min(1, u / 0.14);
         lut[i] = Math.min(1, Math.pow(1 - u, exp) * lipSoft * gain);
       }
 
@@ -2634,7 +2631,7 @@
           }
         }
         if (enabled) {
-          const cap = monotonicLensCap(bezEff, sf.h, qStr, 0.26);
+          const cap = monotonicLensCap(bezEff, sf.h, qStr, 0.68);
           const scaleNum = Number(liveLensScale(sf.baseScale, cap, mult));
           setFilterOptics(entry, scaleNum, zp.dispersion);
         }
@@ -2842,14 +2839,14 @@
         let lens = bubbleLenses.get(key);
         if (!lens) {
           const id = `ds-lg-bubble-${++bubbleLensSequence}`;
-          lens = { id, ...createDisplacementFilter(id, 26 * zOpt.mult) };
+          lens = { id, ...createDisplacementFilter(id, 32 * zOpt.mult) };
           if (!setMessageLensMap(lens, w, h, radius, bezel, zOpt.str)) {
             lens.filter.remove();
             continue;
           }
           bubbleLenses.set(key, lens);
         }
-        const scaleNum = Number(liveLensScale(26, monotonicLensCap(bezel, h, zOpt.str, 0.32), zOpt.mult));
+        const scaleNum = Number(liveLensScale(32, monotonicLensCap(bezel, h, zOpt.str, 0.68), zOpt.mult));
         setFilterOptics(lens, scaleNum, zOpt.disp);
         const value = `url("#${lens.id}")`;
         const cssVar = `--ds-lg-lens-${zone}`;
@@ -5228,8 +5225,9 @@ void main() {
       const isDarkCrystalSilk = isDark && gStyle === "crystal" && !hasZoneBlurOv && zp.blur <= 0;
       let blurPx = computeZoneBlurPx(zp.blur, cfg.blurSpan);
       if (isDarkCrystalSilk) {
-        if (isComposerOrRail) blurPx = 1.0;
-        else if (z === "bubble" || z === "writing") blurPx = 3.2;
+        if (isComposerOrRail) blurPx = 0.65;
+        else if (z === "bubble") blurPx = 1.1;
+        else if (z === "writing") blurPx = 1.8;
       }
       setStyleProperty(root, `--ds-lg-z-${z}-blur`, `${blurPx.toFixed(2)}px`);
       if (z === "popover") {
@@ -5295,13 +5293,13 @@ void main() {
         const isDialogLayer = z === "settings" || z === "studio";
         const isComposerLayer = z === "composerChat" || z === "composerWork" || z === "composerCodex" || z === "workRail" || z === "codexRail";
         const isPure = gStyle === "pure";
-        const fHi = isPure ? 0.08 : (z === "sidebar" ? 0.11 : (isDialogLayer ? 0.14 : 0.11));
-        const fMid = isPure ? (isDialogLayer ? 0.30 : 0.12) : (isDialogLayer ? 0.44 : (z === "sidebar" ? 0.16 : (isComposerLayer ? 0.16 : 0.20)));
-        const fLo = isPure ? (isDialogLayer ? 0.40 : 0.18) : (isDialogLayer ? 0.54 : (z === "sidebar" ? 0.22 : (isComposerLayer ? 0.22 : 0.27)));
+        const fHi = isPure ? 0.08 : (z === "sidebar" ? 0.11 : (isDialogLayer ? 0.14 : (isComposerLayer ? 0.13 : 0.12)));
+        const fMid = isPure ? (isDialogLayer ? 0.30 : 0.08) : (isDialogLayer ? 0.44 : (z === "sidebar" ? 0.16 : (isComposerLayer ? 0.08 : (z === "bubble" ? 0.10 : 0.15))));
+        const fLo = isPure ? (isDialogLayer ? 0.40 : 0.12) : (isDialogLayer ? 0.54 : (z === "sidebar" ? 0.22 : (isComposerLayer ? 0.13 : (z === "bubble" ? 0.15 : 0.21))));
         const bodyMult = isPure ? 0.86 : 1.00;
         const dhA = clampA(Math.max(fHi, surfaceAlpha(cfg.darkHi, true) * bodyMult), 0.05, 0.44);
-        const dmA = clampA(Math.max(fMid, surfaceAlpha(cfg.darkMid, false) * bodyMult + tNorm * 0.28), 0.08, 0.84);
-        const dlA = clampA(Math.max(fLo, surfaceAlpha(cfg.darkLo, false) * bodyMult + tNorm * 0.30), 0.12, 0.88);
+        const dmA = clampA(Math.max(fMid, surfaceAlpha(cfg.darkMid, false) * bodyMult + tNorm * 0.26), 0.06, 0.84);
+        const dlA = clampA(Math.max(fLo, surfaceAlpha(cfg.darkLo, false) * bodyMult + tNorm * 0.28), 0.10, 0.88);
         const dh = `rgb(255 255 255 / ${dhA})`;
         const dm = `rgb(${darkPanelRgb} / ${dmA})`;
         const dl = `rgb(${darkBgRgb} / ${dlA})`;

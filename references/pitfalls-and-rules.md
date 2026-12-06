@@ -407,6 +407,16 @@
   - 清除 `.messaging-root` / `.messaging-embedded` / `.thread-pane` / `main.thread-pane` 全部 4 层不透明背景及 `.composer-wrap:not([data-has-composer-surface])` 实色底边；**严禁在 `.messages-scroll` 上使用 `mask-image`**（Chromium 会创建 Backdrop Root 阻断子气泡 `backdrop-filter` 采样壁纸），改为给顶部 `.group\/orbit-profile span[class*="group-hover/orbit-profile"]` 常驻独立毛玻璃徽章衬底隔离上滚文字；
   - 暗色/浅色/烟灰/经典全皮肤自动适配：左侧 Dot 气泡与 `.working-indicator` 采用黑曜石/珍珠水晶玻璃（保留原生分组圆角），右侧用户气泡纳入 `BUBBLE_SEL`（获动态 Snell 折射 + 强调色左缘 + 纯白菲涅耳边 + `var(--ds-text)` 跨明暗可读字色），代码块纳入 `OUTPUT_SURFACE_SEL`，同步适配 `[data-dot-request-card]` / `.guided-connection-card` / `[data-dot-answer-card]` / `.group\/resource-card` / `.message-reaction` / `.file-drop-overlay` / `.reply-chain-panel`，并在 `syncSurfaceMarkers` 中跳过 `.messaging-root` / `main.thread-pane`，在 `BUSY_TURN_SEL` 中接入 `.messaging-root .working-indicator[data-visible="true"]` 与侧栏 `[data-sidebar-destination^="builtin:orbit:"]` 动效。
 
+### 50. 【v6.4】全模式滚动折射与双层液态玻璃重叠透亮规范（根治双负号反向透镜与 `/ dpr` 压扁，1:1 对齐 Antigravity `135009` 凸面弯月物理）
+- **故障现象**（用户参考 Antigravity 录屏 `屏幕录制 2026-12-06 135009.mp4` 指出）：ChatGPT 全部模式（Chat / Work / Codex / Dots）在滚动对话时，文字经过底部液态玻璃输入框或两张液态玻璃卡片（用户气泡/写作卡/Dot 气泡与输入框）叠到一起时，几乎看不出 Antigravity 那种明显的边缘弯折折射，且两层玻璃叠加后发闷发浊不够透亮。
+- **数学与光学根因**：
+  1. **双负号反向折射 Bug**：`buildSnellMapDataUrl()` 已经采用与 Antigravity 一致的 `-nx / -ny` 编码（`127.5 - nx * mag * 127.5`），但 `createDisplacementFilter()` 与 `setFilterOptics()` 又对 `<feDisplacementMap scale>` 取了负号（`(-mag).toFixed(2)`）；负负得正导致在 Chromium Skia `P(x + scale*(R/255-0.5), y + scale*(G/255-0.5))` 中射线被**向外推出玻璃边界**而非向内聚光，不仅失去凸面水滴折射，还在 `dpr=2` 屏上诱发边缘 V 型折痕；
+  2. **`/ dpr` 过度压扁折射强度**：为压制上述反向折射折痕，旧版 `monotonicLensCap()` 强行除以 `dpr` 并封顶 `26/dpr`，导致实机 `dpr=2` 下 `composerChat` 实际 `scale` 仅 `-8.40`、`workRail` 仅 `-5.44`、`bubble/writing` 仅 `-9.83`（比 Antigravity 的 `+36 / +20 / +32` 弱了 **3.5×–4.3×**）；
+  3. **双层叠加发暗发糊**：旧版暗色模式下 `composer` 体色 `0.16/0.22` + `brightness(1.02)`、`bubble`/`writing` 默认 `blur(3.2px)`、Dots 助手气泡 `blur(8px)` + `0.38/0.48` 且无 Snell 透镜，两层叠加后总雾度与暗度迅速堆积。
+- **硬性规则**：
+  - **严禁对 `-nx / -ny` 编码的 Snell 贴图使用负 `scale`**：`createDisplacementFilter()` 与 `setFilterOptics()` 必须输出**正数 `+mag`**，与 `-nx / -ny` 配合实现严格向内聚光的 1:1 Antigravity 凸面弯月折射（`lipSoft = 0.38 + 0.62 * Math.min(1, u / 0.14)`），单行 `46px` `composerChat` 稳定落在 `+26px`（零镜像倒字）、多行 `composerWork / composerCodex` 与 `writing / bubble` 落在 `+32..+36px`；
+  - **透亮双层叠光规范**：暗色 `crystal` 模式下主输入框/附着栏采用 `0.65px` 极轻微丝 + 通透体色（`0.08/0.13`）+ `saturate(1.62) brightness(1.08) contrast(1.03)`；用户气泡降至 `1.1px`（体色 `0.10/0.15`，`saturate(1.58) brightness(1.07)`）；写作/代码卡降至 `1.8px`（`saturate(1.56) brightness(1.06)`）；Dots 助手气泡与卡片统一接入实时 Snell 凸面透镜 + `2.0px–2.4px` 轻透晶面，且 `.thread-scroll-container` 与 `.messaging-root .messages-scroll` 强制 `mask-image: none !important`，确保滚动文字与双层玻璃卡片重叠时如清水晶般透亮并沿倒角丝滑弯折。
+
 
 ---
 
