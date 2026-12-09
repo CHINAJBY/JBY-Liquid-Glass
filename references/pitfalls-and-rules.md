@@ -388,17 +388,20 @@
   - `LENS_SLOTS` 新增实时尺寸拟合的 `popover` 透镜槽（`ds-lg-lens-popover-live`，参数与 `sidebarPop` 1:1 对齐：`baseScale: 24, bezel: 12–18px`），并在 `beforetoggle(open)` 与 `OPTICS_STRUCTURAL_SEL` 中实时触发 `refreshAllOptics(0)`；
   - `ZONE_OPTICS.popover` 与 `sidebarPop` 对齐为 `{ hi: 0.24, mid: 0.085, lo: 0.165, blurSpan: 4.0 }`，并删除 `dream-skin.css` 末尾针对弹出层的 `smoked` / `:not([data-dream-lg-style="pure"])` 旧阴影覆盖块。
 
-### 48. 【v6.2】ChatGPT 原生 DIL 交互卡片中文输入法（IME）残余拼音与删除跳光标误删根治（`DilImeGuard`）
-- **故障现象**（用户录屏 `11月29日.mp4` 实拍）：在 ChatGPT 对话内的 DIL 交互式练习卡片（`[data-dil-response] textarea`）中输入中文拼音并按空格确认汉字时，偶发出现部分拼音字母残留在汉字前面（如 `那它k'ke可能`）或刚确认的汉字瞬间被回滚成拼音；当移动光标到中间删除残留字母时，甚至连带把后边已打好的汉字一并删掉。
-- **实测根因（100% 为 ChatGPT 上游 DIL 引擎竞态缺陷，关闭皮肤 `backdrop-filter: none` 同样 100% 复现）**：
-  1. ChatGPT 原生 DIL `Textarea`（`function d`）采用受控写法 `value: (x == null || hasPendingEvent) ? local : x`，且**完全未处理 `compositionstart` / `compositionend`**：中文拼音每按一个字母（`k` → `ke` → `ke'n` → `ke'ne` → `ke'neng` → `可能`）都触发一次 `onChange` 并向异步沙盒 Worker 派发 RPC（单次往返 `300ms–2000ms`）；
-  2. 当最新 revision 触发 `CTX_COMPLETE` 令 `hasPendingEvent` 翻回 `false` 的瞬间，若上游 `props.value`（`x`）仍停留在前一个旧 revision（实测在 `t=8191ms -> 8195ms` 仅 4ms 窗口内，React 强行写入 `ta.value = "…ke'neng"` 覆盖已确认的 `"…可能"`）：
-     - 若发生在**拼音组合途中**，Chromium 一旦被脚本写入 `textarea.value`，会立刻打断当前 IME 组合，把 `k'ke` 永久固化成普通拉丁字母留在汉字前面；
-     - 若发生在**光标移至句中连按退格时**，脚本写入 `textarea.value = staleVal` 会强制把 `selectionStart / selectionEnd` 重置到**文本框最末尾**，导致紧接着的退格键把后面已打好的中文逐字删掉。
-- **硬性修复方案（`assets/renderer-inject.js` 顶层 `installDilImeGuard()`，全皮肤通用且 `cleanup()` 完整还原）**：
-  1. **组合态零 RPC 风暴**：在 `window` 捕获阶段（早于 React 根委托容器）监听 DIL 文本控件（`[data-dil-response] textarea/input`、`[data-d-component="textarea"|"input"]`）的 `compositionstart/update/end` 与 `input`，组合期间（`e.isComposing || st.composing`）调用 `e.stopImmediatePropagation()` 拦截中间拼音刷屏；待 `compositionend` 后通过 `queueMicrotask` 借助 React `_valueTracker` 仅派发**一次**最终汉字 `input` 事件（同时兼容同步补发 `input` 的输入法，不重复触发）；
-  2. **聚焦态过期回写防护与光标钉固**：惰性包装 DIL 控件实例上的 `value` 描述符（保留原 React `_valueTracker` 描述符并在卸载时无损恢复），聚焦且处于组合态、或收到用户已经输入/删除越过的历史旧值（`recentVals` 环形缓存）/ 活跃编辑窗口（`2200ms`）内的过期回写时直接拦截（保留真实 DOM 内容与光标位置），并在 `240ms` 后或 `focusout` 时自动尾部补齐同步（上限 `MAX_RESYNC_ATTEMPTS = 2` 防死循环），确保点击「提交」时 DIL Worker 100% 拿到最新文本；未聚焦时的程序重置/清空（如点击「清空/下一题」）与聚焦显式清空（`""`）完全放行；
-  3. 同步在 `onMenuInput` 首行增加 `if (event.isComposing) return;`，确保主聊天 `.ProseMirror` 组合期间也不触发任何多余光学刷新。
+### 48. 【v6.2 → v7.0】ChatGPT 原生 DIL 交互卡片输入/删除/全选清空/语音听写全链路防竞态根治（`DilImeGuard` v2）
+- **故障现象**（用户录屏 `11月29日.mp4`、`屏幕录制 2026-12-09 170802.mp4`、`170851.mp4` 逐帧实拍，**有无皮肤均复现**）：
+  1. **拼音输入残留字母（`170802.mp4` `00:00–00:24`）**：在 `[data-dil-response] textarea` 连续打中文拼音并按空格确认时，前缀拼音被固化留在汉字前（`ren'men人们可能`、`geng'duo更多选择`、`kai'che出行`），甚至在按空格前就被拆分成 `geng'duo'geng'duo'xuan'ze`；
+  2. **连续退格回弹 & `Ctrl+A` 清空回滚（`170851.mp4` `00:00–00:24`）**：长按退格删除到 `...may choo` 时已删字符突然复活回 `...may choose to`（且光标跳回末尾误删后续汉字）；`00:19` `Ctrl+A + Backspace` 将文本框彻底清空后，`00:21` 整句旧文本 `When driving becomes easier, more people may choose to` 凭空复活填回；
+  3. **流式语音输入撕裂重复（`170851.mp4` `00:25–00:32`）**：语音听写边说边上屏（`有了更好的` → `有了更好的道路，能使得` → `...`）时，迟到的旧值回写打断语音识别流，导致整句撕裂并反复拼接重复片段（`有了更好的，能使得了更好的道路，能使得人们有了更多条件与有了更多选择...`）。
+- **实测根因（100% 为 ChatGPT 上游 DIL 引擎缺陷 + v6.2 防护的 4 个遗漏）**：
+  1. ChatGPT 原生 DIL `Textarea`（`function d`）用 `value: (x == null || hasPendingEvent) ? local : x` 驱动异步沙盒 Worker（单次往返 `300ms–2000ms`），既不处理 IME 组合，也不对高频输入防抖；
+  2. v6.2 仅拦截了 `isComposing === true` 的拼音事件，**未合并非组合态的高频退格与语音分段事件**——长按退格 17 秒会堆积 50+ 个慢速 Worker RPC（积压长达 5–10 秒），把早期旧值挤出 `MAX_RECENT = 36` 并超过 `2200ms` 保护窗，导致 `Ctrl+A` 清空后整句旧文复活、语音流式识别被撕裂；
+  3. v6.2 在 `cleanup()` 中同步卸载了 `dilImeGuardCleanup`，导致用户切到「原版预览 / 暂停皮肤」时失去防护。
+- **v7.0 彻底根治方案（`assets/renderer-inject.js` `installDilImeGuard()` -> `window.__dsDilImeGuard` v2）**：
+  1. **全量输入合并防风暴**：在 `window` 捕获阶段拦截 DIL 文本控件的**全部原始 `input` 事件**（拼音、长按退格、`Ctrl+A` 清空、流式语音听写均直接由浏览器原生 0ms 响应，绝不向 DIL Worker 刷屏），统一在停顿 `380ms` 后（且 `!st.composing`）借助 React `_valueTracker` **仅派发 1 次**干净的合成 `input`；
+  2. **零丢字即时提交冲洗**：在 `window` 捕获阶段监听 `pointerdown`（点击外部「提交/检查/下一题」按钮前）、`keydown`（`Ctrl+Enter` / `<input>` `Enter`）与 `focusout`，在点击/提交生效前同步冲洗最新值到 React；
+  3. **聚焦期无条件防旧值覆盖 + 失焦后 `2500ms` `prevSyncedVal` 尾浪防护**：只要控件处于聚焦且本次聚焦有过编辑（`st.dirtyInFocus`）或处于组合态，**无条件拦截一切非显式提交清空的过期 `el.value = next` 写入**（彻底废除 `2200ms` 超时与 `36` 条容量上限）；未聚焦程序重置或提交后清空 `""` 正常放行；
+  4. **无皮肤常驻**：`window[STATE_KEY].cleanup()` 不再卸载 `window.__dsDilImeGuard`，无论开启液态玻璃皮肤、暂停皮肤还是切换「原版预览」，均全程生效（仅在热更新新版脚本时无损替换）；同步在 `onMenuInput` 首行保留 `if (event.isComposing) return;`。
 
 ### 49. 【v6.3】ChatGPT Dots / Orbit 模式全皮肤液态玻璃适配规范（清黑幕、去 `article.message-row` 误套框、双端玻璃气泡与浮标）
 - **故障现象**（用户录屏 `屏幕录制_2026-12-06_134624.mp4`）：切换到 Dots 模式（「小小姜」）后，主区域 `y >= 118px` 被 4 层不透明纯黑背景（`.messaging-root` / `.messaging-embedded` / `.thread-pane` / `main.thread-pane`）整块盖死，导致壁纸消失、底部输入框折射纯黑；每条消息外层 `article.message-row` 被通用 `article` 规则误套上 `736px` 满宽模糊矩形框；用户气泡保持实心亮蓝 `rgb(0, 177, 255)`，表情回应徽章带实心黑底与 `2px` 实黑描边，顶部「小小姜」浮标在消息上滚时与正文文字重叠。

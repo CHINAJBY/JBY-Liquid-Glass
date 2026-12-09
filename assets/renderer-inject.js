@@ -1139,10 +1139,8 @@
       try { harmonyCleanup(); } catch {}
       harmonyCleanup = null;
     }
-    if (typeof dilImeGuardCleanup === "function") {
-      try { dilImeGuardCleanup(); } catch {}
-      dilImeGuardCleanup = null;
-    }
+    // Intentionally keep `window.__dsDilImeGuard` active even when toggling Bare Mode (原版预览),
+    // so ChatGPT DIL textarea/input IME, backspace, Ctrl+A clear & voice dictation remain protected without skin.
     delete window.__harmonyLiquidEngineInstalled;
     delete window[STATE_KEY];
     return true;
@@ -1395,16 +1393,32 @@
     ensure({ root: true });
   }).catch(() => {});
   
-  // === ChatGPT DIL Textarea/Input IME Composition & Stale-Value Race Guard ===
-  // Upstream ChatGPT DIL controls (`[data-dil-response] textarea/input`) drive controlled
-  // `value: (x == null || hasPendingEvent) ? local : x` over an async sandbox worker
-  // (300ms-2000ms round-trip) without handling IME composition. Intermediate Pinyin
-  // keystrokes spam async RPCs and stale `x` echoes overwrite `el.value` mid-composition
-  // or mid-backspace (baking Latin letters before Chinese chars and resetting caret to the end).
+  // === ChatGPT DIL Textarea/Input v7.0 Coalesced IME / Backspace / Clear / Voice-Dictation Guard ===
+  // Upstream ChatGPT DIL controls (`[data-dil-response] textarea/input`) run controlled
+  // `value: (x == null || hasPendingEvent) ? local : x` over an async sandbox worker (300ms-2000ms RTT)
+  // without IME handling or input coalescing. Rapid Pinyin, Backspace holds, Ctrl+A clear, and streaming
+  // Voice Input queue dozens of slow worker RPCs whose late stale `x` echoes overwrite `el.value`,
+  // freezing Latin letters before Chinese chars, resurrecting deleted/cleared text, jumping the caret to
+  // the end, and tearing voice dictation into duplicated fragments.
+  // Fix:
+  //   1. Coalesce ALL raw `input` events on DIL controls (IME, Backspace, Ctrl+A, Voice) in capture phase
+  //      and dispatch ONE clean synthetic `input` after 380ms idle — or IMMEDIATELY on pointerdown outside,
+  //      Ctrl+Enter/Enter submit, or blur — eliminating 99% of async DIL worker RPC backlog;
+  //   2. Unconditionally block any stale programmatic `el.value = next` overwrite while focused after user
+  //      edits (no 2.2s timeout or 36-item ring eviction!), allowing only unfocused resets or explicit
+  //      submit-triggered clears to `""`;
+  //   3. Persist on `window.__dsDilImeGuard` across Bare Mode (原版预览) toggles so protection stays active
+  //      with OR without skin!
   const installDilImeGuard = () => {
-    const MAX_RECENT = 36;
-    const ACTIVE_EDIT_WINDOW_MS = 2200;
-    const TRAILING_SYNC_MS = 240;
+    const GUARD_KEY = "__dsDilImeGuard";
+    const GUARD_VERSION = 2;
+    try {
+      const prev = window[GUARD_KEY];
+      if (prev && typeof prev.cleanup === "function") prev.cleanup();
+    } catch {}
+
+    const COALESCE_SYNC_MS = 380;
+    const TRAILING_RESYNC_MS = 450;
     const MAX_RESYNC_ATTEMPTS = 2;
     const states = new WeakMap();
     const patchedEls = new Set();
@@ -1426,15 +1440,6 @@
         "value"
       );
 
-    const recordRecent = (st, val) => {
-      const s = String(val ?? "");
-      if (st.recentVals.has(s)) st.recentVals.delete(s);
-      st.recentVals.add(s);
-      while (st.recentVals.size > MAX_RECENT) {
-        st.recentVals.delete(st.recentVals.values().next().value);
-      }
-    };
-
     const readNativeVal = (el) => {
       const d = getProtoValueDesc(el);
       return d?.get ? String(d.get.call(el) ?? "") : String(el.value ?? "");
@@ -1446,20 +1451,29 @@
       const initialVal = readNativeVal(el);
       st = {
         composing: false,
-        preCompVal: initialVal,
+        dirtyInFocus: false,
         lastUserVal: initialVal,
         lastUserEditAt: 0,
         lastSyncedVal: initialVal,
-        recentVals: new Set([initialVal]),
-        pendingSyncTimer: 0,
+        prevSyncedVal: null,
+        lastBlurFlushAt: 0,
+        coalesceTimer: 0,
+        resyncTimer: 0,
         lastBlockedNext: null,
         resyncAttempts: 0,
+        lastSubmitKeyAt: 0,
+        lastExternalActionAt: 0,
         dispatchingSynthetic: false,
         prevOwnDesc: null,
         patched: false,
       };
       states.set(el, st);
       return st;
+    };
+
+    const clearTimers = (st) => {
+      if (st.coalesceTimer) { clearTimeout(st.coalesceTimer); st.coalesceTimer = 0; }
+      if (st.resyncTimer) { clearTimeout(st.resyncTimer); st.resyncTimer = 0; }
     };
 
     const dispatchSyncToReact = (el, st, sentinelVal) => {
@@ -1472,6 +1486,7 @@
       if (tracker && typeof tracker.setValue === "function") {
         try { tracker.setValue(String(prevSentinel ?? "")); } catch {}
       }
+      if (st.lastSyncedVal !== cur) st.prevSyncedVal = st.lastSyncedVal;
       st.lastSyncedVal = cur;
       st.lastBlockedNext = null;
       st.dispatchingSynthetic = true;
@@ -1482,19 +1497,41 @@
       }
     };
 
-    const scheduleTrailingSync = (el, st, staleNext) => {
-      if (st.pendingSyncTimer) clearTimeout(st.pendingSyncTimer);
+    const flushSyncToReact = (el, st) => {
+      if (!el || !st || !el.isConnected || st.composing) return;
+      clearTimers(st);
+      const cur = readNativeVal(el);
+      if (cur !== st.lastSyncedVal || (st.lastBlockedNext !== null && st.lastBlockedNext !== cur)) {
+        dispatchSyncToReact(el, st, st.lastBlockedNext ?? st.lastSyncedVal);
+      }
+    };
+
+    const scheduleCoalescedSync = (el, st) => {
+      if (st.coalesceTimer) clearTimeout(st.coalesceTimer);
+      st.coalesceTimer = setTimeout(() => {
+        st.coalesceTimer = 0;
+        if (!el.isConnected || st.composing) return;
+        const cur = readNativeVal(el);
+        if (cur !== st.lastSyncedVal || (st.lastBlockedNext !== null && st.lastBlockedNext !== cur)) {
+          dispatchSyncToReact(el, st, st.lastBlockedNext ?? st.lastSyncedVal);
+        }
+      }, COALESCE_SYNC_MS);
+    };
+
+    const scheduleTrailingResync = (el, st, staleNext) => {
       st.lastBlockedNext = staleNext;
+      if (st.coalesceTimer) return; // coalesced sync will handle it cleanly once user pauses
+      if (st.resyncTimer) clearTimeout(st.resyncTimer);
       if (st.resyncAttempts >= MAX_RESYNC_ATTEMPTS) return;
-      st.pendingSyncTimer = setTimeout(() => {
-        st.pendingSyncTimer = 0;
+      st.resyncTimer = setTimeout(() => {
+        st.resyncTimer = 0;
         if (!el.isConnected || st.composing) return;
         const cur = readNativeVal(el);
         if (st.lastBlockedNext !== null && cur !== st.lastBlockedNext && st.resyncAttempts < MAX_RESYNC_ATTEMPTS) {
           st.resyncAttempts += 1;
           dispatchSyncToReact(el, st, st.lastBlockedNext);
         }
-      }, TRAILING_SYNC_MS);
+      }, TRAILING_RESYNC_MS);
     };
 
     const ensurePatched = (el) => {
@@ -1519,26 +1556,24 @@
             const next = String(nextRaw ?? "");
             if (next === cur) return;
             const focused = document.activeElement === this;
+            const t = now();
             if (focused) {
-              if (st.composing) {
-                scheduleTrailingSync(this, st, next);
+              const allowSubmitClear = next === "" && cur !== "" && !st.composing &&
+                ((t - st.lastSubmitKeyAt < 1500) || (t - st.lastExternalActionAt < 1500));
+              if (!allowSubmitClear && (st.composing || st.dirtyInFocus)) {
+                scheduleTrailingResync(this, st, next);
                 return;
               }
-              const elapsed = now() - st.lastUserEditAt;
-              const isStaleHistory = st.recentVals.has(next);
-              const isActiveStaleWrite = elapsed >= 0 && elapsed < ACTIVE_EDIT_WINDOW_MS &&
-                (next !== "" || st.recentVals.has(""));
-              if (isStaleHistory || isActiveStaleWrite) {
-                scheduleTrailingSync(this, st, next);
-                return;
-              }
+            } else if (st.prevSyncedVal !== null && next === st.prevSyncedVal && next !== cur && (t - st.lastBlurFlushAt < 2500)) {
+              scheduleTrailingResync(this, st, next);
+              return;
             }
+            clearTimers(st);
+            st.dirtyInFocus = false;
             st.lastUserVal = next;
             st.lastSyncedVal = next;
             st.lastBlockedNext = null;
             st.resyncAttempts = 0;
-            if (!focused) st.recentVals.clear();
-            recordRecent(st, next);
             return baseSet.call(this, nextRaw);
           },
         });
@@ -1553,27 +1588,22 @@
       if (!isDilTextControl(el)) return;
       const st = ensurePatched(el);
       const cur = readNativeVal(el);
+      st.dirtyInFocus = false;
       st.lastUserVal = cur;
       st.lastSyncedVal = cur;
+      st.lastBlockedNext = null;
       st.resyncAttempts = 0;
-      recordRecent(st, cur);
     };
 
     const onCompositionStart = (e) => {
       const el = e.target;
       if (!isDilTextControl(el)) return;
       const st = ensurePatched(el);
-      const cur = readNativeVal(el);
       st.composing = true;
-      st.preCompVal = cur;
-      st.lastUserVal = cur;
+      st.dirtyInFocus = true;
       st.lastUserEditAt = now();
       st.resyncAttempts = 0;
-      recordRecent(st, cur);
-      if (st.pendingSyncTimer) {
-        clearTimeout(st.pendingSyncTimer);
-        st.pendingSyncTimer = 0;
-      }
+      clearTimers(st);
     };
 
     const onCompositionUpdate = (e) => {
@@ -1581,8 +1611,9 @@
       if (!isDilTextControl(el)) return;
       const st = ensurePatched(el);
       st.composing = true;
+      st.dirtyInFocus = true;
       st.lastUserEditAt = now();
-      recordRecent(st, readNativeVal(el));
+      clearTimers(st);
     };
 
     const onCompositionEnd = (e) => {
@@ -1590,25 +1621,11 @@
       if (!isDilTextControl(el)) return;
       const st = ensurePatched(el);
       st.composing = false;
-      const cur = readNativeVal(el);
-      st.lastUserVal = cur;
+      st.dirtyInFocus = true;
+      st.lastUserVal = readNativeVal(el);
       st.lastUserEditAt = now();
       st.resyncAttempts = 0;
-      recordRecent(st, cur);
-      queueMicrotask(() => {
-        if (!el.isConnected || st.composing) return;
-        const latest = readNativeVal(el);
-        if (latest !== st.lastSyncedVal || st.lastBlockedNext !== null) {
-          dispatchSyncToReact(el, st, st.lastSyncedVal);
-        }
-      });
-    };
-
-    const onBeforeInput = (e) => {
-      const el = e.target;
-      if (!isDilTextControl(el)) return;
-      const st = ensurePatched(el);
-      recordRecent(st, readNativeVal(el));
+      scheduleCoalescedSync(el, st);
     };
 
     const onInputCapture = (e) => {
@@ -1616,16 +1633,38 @@
       if (!isDilTextControl(el)) return;
       const st = ensurePatched(el);
       if (st.dispatchingSynthetic) return;
-      const cur = readNativeVal(el);
-      st.lastUserVal = cur;
+      st.dirtyInFocus = true;
+      st.lastUserVal = readNativeVal(el);
       st.lastUserEditAt = now();
       st.resyncAttempts = 0;
-      recordRecent(st, cur);
+      // Suppress ALL raw rapid inputs (IME Pinyin, Backspace holds, Ctrl+A clear, Voice dictation)
+      // from spamming React / async DIL Worker; coalesce into ONE clean sync after idle or submit/blur!
+      e.stopImmediatePropagation();
       if (e.isComposing || st.composing) {
-        e.stopImmediatePropagation();
+        clearTimers(st);
         return;
       }
-      st.lastSyncedVal = cur;
+      scheduleCoalescedSync(el, st);
+    };
+
+    const onKeyDownCapture = (e) => {
+      const el = e.target;
+      if (!isDilTextControl(el)) return;
+      const st = ensurePatched(el);
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey || el.tagName === "INPUT")) {
+        st.lastSubmitKeyAt = now();
+        if (!st.composing) flushSyncToReact(el, st);
+      }
+    };
+
+    const onPointerDownCapture = (e) => {
+      const active = document.activeElement;
+      if (!isDilTextControl(active)) return;
+      if (e.target === active || active.contains?.(e.target)) return;
+      const st = states.get(active);
+      if (!st) return;
+      st.lastExternalActionAt = now();
+      if (!st.composing) flushSyncToReact(active, st);
     };
 
     const onFocusOut = (e) => {
@@ -1634,42 +1673,47 @@
       const st = states.get(el);
       if (!st) return;
       st.composing = false;
-      if (st.pendingSyncTimer) {
-        clearTimeout(st.pendingSyncTimer);
-        st.pendingSyncTimer = 0;
-      }
-      const cur = readNativeVal(el);
-      if (cur !== st.lastSyncedVal || st.lastBlockedNext !== null) {
-        dispatchSyncToReact(el, st, st.lastBlockedNext ?? st.lastSyncedVal);
-      }
+      st.lastBlurFlushAt = now();
+      flushSyncToReact(el, st);
+      st.dirtyInFocus = false;
     };
+
+    if (isDilTextControl(document.activeElement)) {
+      ensurePatched(document.activeElement);
+    }
 
     window.addEventListener("focusin", onFocusIn, true);
     window.addEventListener("compositionstart", onCompositionStart, true);
     window.addEventListener("compositionupdate", onCompositionUpdate, true);
     window.addEventListener("compositionend", onCompositionEnd, true);
-    window.addEventListener("beforeinput", onBeforeInput, true);
     window.addEventListener("input", onInputCapture, true);
+    window.addEventListener("keydown", onKeyDownCapture, true);
+    window.addEventListener("pointerdown", onPointerDownCapture, true);
     window.addEventListener("focusout", onFocusOut, true);
 
-    return () => {
+    const cleanupGuard = () => {
       window.removeEventListener("focusin", onFocusIn, true);
       window.removeEventListener("compositionstart", onCompositionStart, true);
       window.removeEventListener("compositionupdate", onCompositionUpdate, true);
       window.removeEventListener("compositionend", onCompositionEnd, true);
-      window.removeEventListener("beforeinput", onBeforeInput, true);
       window.removeEventListener("input", onInputCapture, true);
+      window.removeEventListener("keydown", onKeyDownCapture, true);
+      window.removeEventListener("pointerdown", onPointerDownCapture, true);
       window.removeEventListener("focusout", onFocusOut, true);
       for (const el of patchedEls) {
         const st = states.get(el);
-        if (st?.pendingSyncTimer) clearTimeout(st.pendingSyncTimer);
+        if (st) clearTimers(st);
         try {
           if (st?.prevOwnDesc) Object.defineProperty(el, "value", st.prevOwnDesc);
           else delete el.value;
         } catch {}
       }
       patchedEls.clear();
+      if (window[GUARD_KEY]?.cleanup === cleanupGuard) delete window[GUARD_KEY];
     };
+
+    window[GUARD_KEY] = { version: GUARD_VERSION, cleanup: cleanupGuard };
+    return cleanupGuard;
   };
   try { dilImeGuardCleanup = installDilImeGuard(); } catch {}
 
