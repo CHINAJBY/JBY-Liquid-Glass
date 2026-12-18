@@ -533,7 +533,7 @@ namespace JBYLiquidGlassApp
                 if (!suppressUiEvents) ToggleAutoGuard(autoGuardChk.IsChecked == true);
             };
 
-            shortcutOptBtn = MakeActionButton("优化桌面应用快捷方式（点击即用）", false);
+            shortcutOptBtn = MakeActionButton("还原原生应用快捷方式（不随 Agent 协同拉起）", false);
             shortcutOptBtn.Click += delegate { OptimizeAllAppShortcuts(); };
 
             quickRow.Children.Add(applyBtn);
@@ -1474,11 +1474,11 @@ namespace JBYLiquidGlassApp
             string guardPath = Path.Combine(stateRoot, "guard-config.json");
             Dictionary<string, object> cfg = JsonHelper.ReadDict(guardPath) ?? new Dictionary<string, object>();
             cfg["schemaVersion"] = 1;
-            if (!cfg.ContainsKey("autoGuardEnabled")) cfg["autoGuardEnabled"] = true;
+            if (!cfg.ContainsKey("autoGuardEnabled")) cfg["autoGuardEnabled"] = false;
             if (!cfg.ContainsKey("autoLaunchCodexOnBoot")) cfg["autoLaunchCodexOnBoot"] = false;
             if (!cfg.ContainsKey("quietAttach")) cfg["quietAttach"] = true;
             cfg["checkIntervalMs"] = 1600;
-            if (!cfg.ContainsKey("antigravityAutoGuardEnabled")) cfg["antigravityAutoGuardEnabled"] = true;
+            if (!cfg.ContainsKey("antigravityAutoGuardEnabled")) cfg["antigravityAutoGuardEnabled"] = false;
             if (!cfg.ContainsKey("autoLaunchAntigravityOnBoot")) cfg["autoLaunchAntigravityOnBoot"] = false;
             cfg["antigravityPort"] = 9235;
 
@@ -1491,33 +1491,36 @@ namespace JBYLiquidGlassApp
 
         private void OptimizeAllAppShortcuts()
         {
-            string conhost = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "conhost.exe").Replace("'", "''");
-            string ps = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell\\v1.0\\powershell.exe").Replace("'", "''");
-            string agyLauncher = Path.Combine(engineRoot, "scripts", "launch-antigravity-with-jby.ps1").Replace("'", "''");
-            string codexLauncher = Path.Combine(engineRoot, "scripts", "launch-codex-with-jby.ps1").Replace("'", "''");
             string codexIco = Path.Combine(engineRoot, "assets", "codex-app.ico").Replace("'", "''");
             string cmd =
                 "$sh = New-Object -ComObject WScript.Shell; " +
                 "$n = 0; " +
-                "foreach ($p in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Antigravity.lnk'), (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\Antigravity.lnk'))) { " +
-                "  if (Test-Path -LiteralPath $p -PathType Leaf) { " +
-                "    $sc = $sh.CreateShortcut($p); " +
-                "    $sc.TargetPath = '" + conhost + "'; " +
-                "    $sc.Arguments = '--headless \"" + ps + "\" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File \"" + agyLauncher + "\"'; " +
-                "    $agyExe = Join-Path $env:LOCALAPPDATA 'Programs\\Antigravity\\Antigravity.exe'; if (!(Test-Path $agyExe)) { $agyExe = Join-Path $env:LOCALAPPDATA 'Programs\\antigravity\\Antigravity.exe' }; " +
-                "    if (Test-Path $agyExe) { $sc.IconLocation = \"$agyExe,0\" }; " +
-                "    $sc.Save(); $n++; " +
+                "$agyExe = Join-Path $env:LOCALAPPDATA 'Programs\\Antigravity\\Antigravity.exe'; " +
+                "if (!(Test-Path $agyExe)) { $agyExe = Join-Path $env:LOCALAPPDATA 'Programs\\antigravity\\Antigravity.exe' }; " +
+                "if (Test-Path $agyExe) { " +
+                "  $agyDir = Split-Path -Parent $agyExe; " +
+                "  foreach ($p in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Antigravity.lnk'), (Join-Path $env:APPDATA 'Microsoft\\Windows\\Start Menu\\Programs\\Antigravity.lnk'))) { " +
+                "    if (Test-Path -LiteralPath $p -PathType Leaf) { " +
+                "      $sc = $sh.CreateShortcut($p); " +
+                "      $sc.TargetPath = $agyExe; " +
+                "      $sc.Arguments = ''; " +
+                "      $sc.WorkingDirectory = $agyDir; " +
+                "      $sc.IconLocation = \"$agyExe,0\"; " +
+                "      $sc.Save(); $n++; " +
+                "    } " +
                 "  } " +
                 "}; " +
                 "$gptLnk = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ChatGPT.lnk'; " +
                 "if (Test-Path -LiteralPath $gptLnk -PathType Leaf) { " +
+                "  $aumid = $null; try { $aumid = (Get-StartApps | Where-Object { $_.AppID -like 'OpenAI.Codex*' } | Select-Object -First 1).AppID } catch {}; " +
+                "  if (-not $aumid) { $aumid = 'OpenAI.Codex_2p2nqsd0c76g0!App' }; " +
                 "  $sc = $sh.CreateShortcut($gptLnk); " +
-                "  $sc.TargetPath = '" + conhost + "'; " +
-                "  $sc.Arguments = '--headless \"" + ps + "\" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File \"" + codexLauncher + "\"'; " +
+                "  $sc.TargetPath = (Join-Path $env:SystemRoot 'explorer.exe'); " +
+                "  $sc.Arguments = \"shell:AppsFolder\\$aumid\"; " +
                 "  if (Test-Path '" + codexIco + "') { $sc.IconLocation = '" + codexIco + ",0' }; " +
                 "  $sc.Save(); $n++; " +
                 "}; Write-Output $n";
-            RunPowerShellInline(cmd, "已优化 Antigravity 与 ChatGPT 桌面快捷方式（无终端窗口静默拉起托盘与皮肤）");
+            RunPowerShellInline(cmd, "已还原 Antigravity 与 ChatGPT 原生快捷方式（仅在双击 JBY Liquid Glass 时启动）");
         }
 
         private void LoadOpticalPresetsUi()

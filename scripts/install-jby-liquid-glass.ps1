@@ -85,9 +85,6 @@ try {
       if (Test-Path -LiteralPath $iconPath -PathType Leaf) { $tray.IconLocation = "$iconPath,0" }
       $tray.Save()
     }
-    Start-Process -FilePath $conhost -ArgumentList `
-      "--headless `"$powershell`" -NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File `"$trayScript`"$portArgument" `
-      -WindowStyle Hidden | Out-Null
   }
 
   if ($NoShortcuts) {

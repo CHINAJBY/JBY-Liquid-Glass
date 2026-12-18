@@ -1,5 +1,7 @@
 ﻿[CmdletBinding()]
-param()
+param(
+  [switch]$CoLaunchJby
+)
 
 $ErrorActionPreference = 'Stop'
 $EngineRoot = Split-Path -Parent $PSScriptRoot
@@ -9,6 +11,22 @@ $StartScript = Join-Path $EngineRoot 'scripts\start-dream-skin.ps1'
 $TrayScript = Join-Path $EngineRoot 'scripts\tray-jby-liquid-glass.ps1'
 
 . $CommonPath
+
+if (-not $CoLaunchJby) {
+  $codex = $null
+  try { $codex = Get-DreamSkinCodexInstall } catch {}
+  if ($null -ne $codex) {
+    $null = Start-DreamSkinCodex -Codex $codex
+  } else {
+    $aumid = $null
+    try {
+      $aumid = (Get-StartApps | Where-Object { $_.AppID -like 'OpenAI.Codex*' } | Select-Object -First 1).AppID
+    } catch {}
+    if (-not $aumid) { $aumid = 'OpenAI.Codex_2p2nqsd0c76g0!App' }
+    Start-Process -FilePath 'explorer.exe' -ArgumentList "shell:AppsFolder\$aumid" | Out-Null
+  }
+  exit 0
+}
 
 # 1. Ensure unified tray is running
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value

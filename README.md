@@ -31,8 +31,8 @@ Dual-app **iOS 26 / S26 Clear Liquid Glass & HarmonyOS 7 Fluid Physics** desktop
    - `assets\optical-presets.mjs` manages `%LOCALAPPDATA%\JBYLiquidGlass\optical-presets.json` across both floating Crystal Studios (`Ctrl+Shift+D`) and the desktop WPF manager.
    - Save custom or auto-numbered presets (`预设 1`, `预设 2`, ...), switch in one click, delete, or mark any preset as **Default** (`defaultPresetId`) so new/unconfigured themes on either Codex or Antigravity automatically inherit your tuned optical parameters (global + per-zone).
 
-5. **Zero-Console Direct-Click App Launchers & Flicker-Free Studio (`v3.1.1`)（无终端静默拉起 & 零闪烁 Studio 调校）**
-   - Optimized `Antigravity`, `ChatGPT (Codex)`, and `JBY Liquid Glass` shortcuts invoke inbox `C:\Windows\System32\conhost.exe --headless` so Windows 11 Windows Terminal never opens a taskbar console window, while background tray/watcher daemons stay strictly inside the bottom-right system tray.
+5. **Manual-Launch-Only Control & Flicker-Free Studio (`v3.2.2+`)（独立按需启动 & 零闪烁 Studio 调校）**
+   - `JBY Liquid Glass` only launches when explicitly opened via its own shortcut (`JBY Liquid Glass.lnk`, invoking `C:\Windows\System32\conhost.exe --headless`). Launching **Antigravity** or **ChatGPT (Codex)** natively no longer co-launches JBY Liquid Glass, its system tray, or background CDP watchers (opt-in co-launch remains available via `-CoLaunchJby` on `launch-*-with-jby.ps1`).
    - Antigravity floating Crystal Studio (`Ctrl+Shift+D`) syncs file timestamps on RPC writes and pushes external parameter/preset updates in-place without tearing down the Shadow DOM or WebGL2 sidebar tiles, preserving `.body.scrollTop` and eliminating sidebar flicker.
    - Windows 11 Smart App Control compatible launcher (`app\launch-jby-liquid-glass.ps1`) hosts the WPF UI (`app\JBYLiquidGlass.cs`) under Windows-signed `powershell.exe -STA`.
 

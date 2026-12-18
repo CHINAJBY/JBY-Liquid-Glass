@@ -41,7 +41,7 @@ MinVersion=10.0
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
-Name: "startup"; Description: "Start JBY Liquid Glass in system tray at login"; GroupDescription: "Additional options:"; Flags: checkedonce
+Name: "startup"; Description: "Start JBY Liquid Glass in system tray at login"; GroupDescription: "Additional options:"; Flags: unchecked
 
 [Files]
 Source: "{#StageRoot}\JBYLiquidGlass.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -54,7 +54,7 @@ Name: "{userdesktop}\JBY Liquid Glass"; Filename: "{app}\{#AppExeName}"; Working
 Name: "{userstartup}\JBY Liquid Glass"; Filename: "{#PersistentPowerShellPath}"; Parameters: "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ""{app}\setup-bootstrap.ps1"" -LaunchTray"; WorkingDir: "{app}"; IconFilename: "{app}\payload\assets\jby-liquid-glass.ico"; Tasks: startup
 
 [Run]
-Filename: "{#PowerShellPath}"; Parameters: "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ""{app}\setup-bootstrap.ps1"" -Install -LaunchTray -Silent"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated
+Filename: "{#PowerShellPath}"; Parameters: "-NoProfile -STA -WindowStyle Hidden -ExecutionPolicy RemoteSigned -File ""{app}\setup-bootstrap.ps1"" -Install -Silent"; WorkingDir: "{app}"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExeName}"; Description: "Launch JBY Liquid Glass"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]

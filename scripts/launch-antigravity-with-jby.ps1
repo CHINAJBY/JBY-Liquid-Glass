@@ -1,5 +1,6 @@
 ﻿[CmdletBinding()]
 param(
+  [switch]$CoLaunchJby,
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$RemainingArgs
 )
 
@@ -27,15 +28,28 @@ if (-not $exe) {
   throw 'Antigravity.exe not found on this machine.'
 }
 
-$launchArgs = @('--remote-debugging-port=9235')
+$launchArgs = @()
+if ($CoLaunchJby) {
+  $launchArgs += '--remote-debugging-port=9235'
+}
 if ($RemainingArgs) {
   foreach ($a in $RemainingArgs) {
-    if ($a -and $a -notmatch '(?i)^--remote-debugging-port=') {
-      $launchArgs += $a
+    if ($a -and ($CoLaunchJby -or $a -notmatch '(?i)^--remote-debugging-port=')) {
+      if (-not ($CoLaunchJby -and $a -match '(?i)^--remote-debugging-port=')) {
+        $launchArgs += $a
+      }
     }
   }
 }
-Start-Process -FilePath $exe -ArgumentList $launchArgs -WorkingDirectory (Split-Path -Parent $exe) | Out-Null
+if ($launchArgs.Count -gt 0) {
+  Start-Process -FilePath $exe -ArgumentList $launchArgs -WorkingDirectory (Split-Path -Parent $exe) | Out-Null
+} else {
+  Start-Process -FilePath $exe -WorkingDirectory (Split-Path -Parent $exe) | Out-Null
+}
+
+if (-not $CoLaunchJby) {
+  exit 0
+}
 
 # Ensure unified tray is running
 $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
